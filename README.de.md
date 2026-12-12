@@ -76,7 +76,7 @@ Es gibt eine **Programmoberfläche** (macOS, Windows, Linux) mit Vorschau zum Ab
 | **Vorschau und Abhören** | Wellenformen, Gain-Kurve und erkannte Sprache in der Oberfläche; Ergebnis, Mix ohne Ducking oder nur Musik abhören; zoomen und scrollen. |
 | **Presets** | `podcast` (Standard), `video`, `radio`, `hoerbuch` und eigene Presets (TOML), die Oberfläche und Kommandozeile gemeinsam nutzen. |
 | **Ergebnisse** | `mix.wav`, Einzelspuren auf Mix-Pegel (`speech.wav`, `music_ducked.wav`), erkannte Segmente (CSV und Audacity-Labels), Gain-Automation und Prüfbericht. |
-| **Formate** | Eingabe WAV, RF64 und BW64. Ausgabe 16 Bit (mit Dither), 24 Bit oder 32 Bit Float; RF64 über 4 GB. Unterschiedliche Abtastraten und Kanalzahlen werden automatisch angeglichen. |
+| **Formate** | Eingabe: WAV/RF64/BW64, MP3, M4A/AAC/ALAC, FLAC, OGG Vorbis, Opus, AIFF. Ausgabe der Mischung: WAV (16 Bit mit Dither, 24 Bit, 32 Bit Float; RF64 über 4 GB), FLAC, MP3, Opus eingebaut; AAC (M4A) braucht ein installiertes `ffmpeg`. Einzelspuren bleiben 32-Bit-Float-WAV. Unterschiedliche Abtastraten und Kanalzahlen werden automatisch angeglichen. |
 | **Keine Abhängigkeiten** | Eine Datei je Programm. Unter Windows keine VC++-Laufzeit, unter Linux eine vollständig statische Kommandozeile, unter macOS nur Systembibliotheken. |
 
 **Verarbeitungskette:** Sprachanalyse (Silero VAD, 16-kHz-Analysekopie) → Sprache und Musik angleichen (Rate, Kanäle, Versatz, Länge) → Musik-Grundpegel → Sprach-Gate → Ducking-Automation → Rendern → Mischen → Lautheitsnormalisierung → True-Peak-Limiter → Prüfung.
@@ -162,7 +162,7 @@ Alle Optionen erklärt die [Bedienungsanleitung](docs/ANLEITUNG.md#3-kommandozei
 
 ### Video-Ablauf mit ffmpeg
 
-TIU Audio Ducker liest und schreibt WAV. Bei einem Video zuerst die Sprache herausholen und danach den Mix wieder einsetzen:
+TIU Audio Ducker liest Audiodateien, keine Videodateien. Bei einem Video zuerst die Sprache herausholen und danach den Mix wieder einsetzen:
 
 ```bash
 # 1. Sprache als 24-Bit-WAV herausholen

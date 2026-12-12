@@ -1,0 +1,19 @@
+[package]
+name = "tiu-audio-ducker-opus"
+description = "TIU Audio Ducker: safe wrapper around a pure-Rust build of libopus (encoder and decoder), taken from TIU Audio Leveler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+unsafe-libopus = "0.2.0"
+thiserror.workspace = true
+
+# Einzige Crate des Projekts mit `unsafe` (Herkunft: TIU Audio Leveler): Die
+# Opus-Bibliothek ist eine c2rust-Übersetzung von libopus mit Zeiger-Schnittstelle.
+# Alles Unsichere bleibt in dieser kleinen Hülle.
+[lints.rust]
+unsafe_code = "allow"

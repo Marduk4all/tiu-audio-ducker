@@ -45,7 +45,8 @@ pub fn header(
                         .on_hover_text(l.t("Programmversion", "Program version"));
                 });
                 ui.label(
-                    RichText::new(l.t("Neuronales Sprach-Ducking", "Neural voice ducking"))
+                    // Untertitel bleibt in beiden Sprachen englisch.
+                    RichText::new("Neural voice ducking")
                         .size(15.0)
                         .strong()
                         .color(theme::TEAL),

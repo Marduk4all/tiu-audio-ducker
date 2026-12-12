@@ -3,12 +3,16 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use tiu_audio_ducker_codec::{self as codec, Encoding};
 use tiu_audio_ducker_core::AudioBuf;
 use tiu_audio_ducker_core::automation::segments;
 use tiu_audio_ducker_core::automation::target::levels_to_csv;
 use tiu_audio_ducker_core::pipeline::{self, Depth, Output, SegmentSource, Settings};
 use tiu_audio_ducker_core::qa::{self, QaLimits, QaReport};
 use tiu_audio_ducker_core::wav::{self, SampleFormat, WriteOptions};
+
+/// Dateiendungen, die als Eingabe gelten (Dateidialog, Ziehen ins Fenster).
+pub use tiu_audio_ducker_codec::INPUT_EXTENSIONS;
 
 pub type Res<T> = Result<T, String>;
 
@@ -26,11 +30,149 @@ pub struct JobResult {
     pub music_bed_db: f64,
 }
 
-pub fn read_wav(path: impl AsRef<Path>) -> Res<AudioBuf> {
+/// Liest eine Audiodatei in jedem unterstützten Format (WAV/RF64, MP3, M4A/AAC/ALAC,
+/// FLAC, OGG Vorbis, Opus, AIFF). Hinweise zur Dekodierung gehen an `warnings`.
+pub fn read_audio_warn(path: impl AsRef<Path>, warnings: &mut Vec<String>) -> Res<AudioBuf> {
     let path = path.as_ref();
-    wav::read(path)
-        .map(|(b, _)| b)
-        .map_err(|e| format!("{}: {e}", path.display()))
+    let d = codec::read(path, &|| false).map_err(|e| format!("{}: {e}", path.display()))?;
+    let name = path
+        .file_name()
+        .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    warnings.extend(d.warnings.iter().map(|w| format!("{name}: {w}")));
+    Ok(d.buf)
+}
+
+pub fn read_audio(path: impl AsRef<Path>) -> Res<AudioBuf> {
+    read_audio_warn(path, &mut Vec::new())
+}
+
+/// Dateiformat der Mischung (`mix.<ext>`). Stems und Verläufe bleiben WAV bzw. Text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum OutputKind {
+    #[default]
+    Wav,
+    Flac,
+    Mp3(u32),
+    /// AAC in M4A, braucht ein installiertes ffmpeg.
+    M4a(u32),
+    Opus(u32),
+}
+
+impl OutputKind {
+    /// Aus Name (`wav`, `flac`, `mp3`, `m4a`/`aac`, `opus`) und optionaler Bitrate in kbit/s.
+    pub fn parse(name: &str, kbps: Option<u32>) -> Res<Self> {
+        let name = name.to_ascii_lowercase();
+        let kind = match name.as_str() {
+            "wav" => Self::Wav,
+            "flac" => Self::Flac,
+            "mp3" => Self::Mp3(kbps.unwrap_or(192)),
+            "m4a" | "aac" => Self::M4a(kbps.unwrap_or(192)),
+            "opus" => Self::Opus(kbps.unwrap_or(128)),
+            o => {
+                return Err(format!(
+                    "Ausgabeformat {o:?} – wav, flac, mp3, m4a oder opus"
+                ));
+            }
+        };
+        if let (Some(k), Self::Mp3(_)) = (kbps, kind)
+            && ![64, 96, 128, 160, 192, 256, 320].contains(&k)
+        {
+            return Err(format!(
+                "MP3-Bitrate {k} kbit/s – 64, 96, 128, 160, 192, 256 oder 320"
+            ));
+        }
+        if let (Some(k), Self::Opus(_) | Self::M4a(_)) = (kbps, kind)
+            && !(32..=512).contains(&k)
+        {
+            return Err(format!("Bitrate {k} kbit/s – 32 bis 512"));
+        }
+        if matches!(kind, Self::Wav | Self::Flac) && kbps.is_some() {
+            return Err("--bitrate gilt nur für mp3, m4a und opus".into());
+        }
+        Ok(kind)
+    }
+
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Wav => "wav",
+            Self::Flac => "flac",
+            Self::Mp3(_) => "mp3",
+            Self::M4a(_) => "m4a",
+            Self::Opus(_) => "opus",
+        }
+    }
+
+    pub fn is_lossy(self) -> bool {
+        matches!(self, Self::Mp3(_) | Self::M4a(_) | Self::Opus(_))
+    }
+
+    /// Dateiendungen, unter denen eine Mischung in einem Ergebnisordner liegen kann.
+    pub const MIX_EXTENSIONS: [&str; 5] = ["wav", "flac", "mp3", "m4a", "opus"];
+}
+
+/// Schreibt `buf` als Mischung im gewählten Format; gibt die Zahl begrenzter Samples zurück.
+pub fn write_mix(path: &Path, buf: &AudioBuf, kind: OutputKind, wopt: WriteOptions) -> Res<usize> {
+    let err = |e: &dyn std::fmt::Display| format!("{}: {e}", path.display());
+    match kind {
+        OutputKind::Wav => wav::write(path, buf, wopt)
+            .map(|r| r.clipped)
+            .map_err(|e| err(&e)),
+        OutputKind::Flac => {
+            // FLAC kennt nur Ganzzahlen: Gleitkomma wird zu 24 Bit.
+            let bits = if wopt.format == SampleFormat::Int16 {
+                16
+            } else {
+                24
+            };
+            let (_, clipped) = wav::quantize(
+                buf,
+                WriteOptions {
+                    format: if bits == 16 {
+                        SampleFormat::Int16
+                    } else {
+                        SampleFormat::Int24
+                    },
+                    ..wopt
+                },
+            );
+            codec::encode(
+                buf,
+                path,
+                Encoding::Flac {
+                    bits,
+                    dither: wopt.dither,
+                },
+                &|| false,
+            )
+            .map(|()| clipped)
+            .map_err(|e| err(&e))
+        }
+        lossy => {
+            let to = match lossy {
+                OutputKind::Mp3(kbps) => Encoding::Mp3 { kbps },
+                OutputKind::M4a(kbps) => Encoding::M4a { kbps },
+                OutputKind::Opus(kbps) => Encoding::Opus { kbps },
+                OutputKind::Wav | OutputKind::Flac => unreachable!("oben behandelt"),
+            };
+            let clipped = buf
+                .channels
+                .iter()
+                .flatten()
+                .filter(|v| v.abs() > 1.0)
+                .count();
+            codec::encode(buf, path, to, &|| false)
+                .map(|()| clipped)
+                .map_err(|e| err(&e))
+        }
+    }
+}
+
+/// Findet `mix.<ext>` in einem Ergebnisordner (WAV zuerst).
+pub fn find_mix(dir: &Path) -> Option<PathBuf> {
+    OutputKind::MIX_EXTENSIONS
+        .iter()
+        .map(|e| dir.join(format!("mix.{e}")))
+        .find(|f| f.exists())
 }
 
 pub fn write_text(dir: &Path, name: &str, text: &str) -> Res<()> {
@@ -64,13 +206,20 @@ pub fn qa_limits(s: &Settings) -> QaLimits {
 }
 
 /// Führt einen Auftrag aus, schreibt alle Dateien und gibt Bericht + QA-Ergebnis zurück.
-pub fn run_job(job: &Job, base: &Settings, wopt: WriteOptions, debug: bool) -> Res<JobResult> {
+pub fn run_job(
+    job: &Job,
+    base: &Settings,
+    wopt: WriteOptions,
+    kind: OutputKind,
+    debug: bool,
+) -> Res<JobResult> {
     let mut s = *base;
     if let Some(o) = job.offset {
         s.offset = o;
     }
-    let speech = read_wav(&job.speech)?;
-    let music = read_wav(&job.music)?;
+    let mut warnings = Vec::new();
+    let speech = read_audio_warn(&job.speech, &mut warnings)?;
+    let music = read_audio_warn(&job.music, &mut warnings)?;
     let source = match &job.segments {
         None => SegmentSource::Auto,
         Some(f) => {
@@ -88,7 +237,8 @@ pub fn run_job(job: &Job, base: &Settings, wopt: WriteOptions, debug: bool) -> R
             .map(|r| r.clipped)
             .map_err(|e| format!("{name}: {e}"))
     };
-    let clipped = w("mix.wav", &r.mix, wopt)?;
+    let mix_name = format!("mix.{}", kind.extension());
+    let clipped = write_mix(&out.join(&mix_name), &r.mix, kind, wopt)?;
     // Stems vor dem Limiter können über 0 dBFS liegen → immer 32 Bit Float.
     let stem = WriteOptions {
         format: SampleFormat::Float32,
@@ -128,6 +278,20 @@ pub fn run_job(job: &Job, base: &Settings, wopt: WriteOptions, debug: bool) -> R
         &job.music.display().to_string(),
         clipped,
     );
+    if !warnings.is_empty() {
+        let _ = write!(rep, "\nHinweise zu den Eingaben:\n");
+        for w in &warnings {
+            let _ = writeln!(rep, "  {w}");
+        }
+    }
+    if kind.is_lossy() {
+        let _ = writeln!(
+            rep,
+            "\nHinweis: {} ist verlustbehaftet; für die Weiterverarbeitung die WAV-Stems nutzen. \
+             Beim Kodieren kann der True Peak leicht steigen (Decke −1 dBTP oder tiefer empfohlen).",
+            mix_name
+        );
+    }
     let _ = write!(rep, "\nPrüfung:\n{}", q.to_text());
     write_text(out, "report.txt", &rep)?;
     Ok(JobResult {

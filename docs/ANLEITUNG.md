@@ -378,8 +378,8 @@ Jeder Auftrag schreibt in einen eigenen Ordner:
 
 ## 9. Formate und Grenzen
 
-- **Eingabe:** WAV, RF64 und BW64; PCM 16/24/32 Bit Integer und 32 Bit Float; Mono, Stereo und mehr Kanäle. Sprache und Musik dürfen unterschiedliche Abtastraten und Kanalzahlen haben; sie werden automatisch angeglichen.
-- **Ausgabe:** `mix.wav` 16 Bit (mit Dither), 24 Bit oder 32 Bit Float; Einzelspuren immer 32 Bit Float. Über 4 GB wird automatisch RF64 geschrieben.
+- **Eingabe:** WAV, RF64 und BW64 (PCM 16/24/32 Bit Integer und 32 Bit Float), MP3, M4A/AAC/ALAC, FLAC, OGG Vorbis, Opus und AIFF; erkannt am Inhalt, nicht an der Endung. Bei komprimierten Formaten Mono und Stereo, bei WAV auch mehr Kanäle. Sprache und Musik dürfen unterschiedliche Abtastraten und Kanalzahlen haben; sie werden automatisch angeglichen.
+- **Ausgabe:** die Mischung als WAV (16 Bit mit Dither, 24 Bit oder 32 Bit Float; über 4 GB RF64), FLAC (16/24 Bit), MP3, Opus oder, mit installiertem `ffmpeg`, AAC in M4A. Einzelspuren immer 32-Bit-Float-WAV. Für MP3/AAC/Opus eine Decke von −1 dBTP oder tiefer wählen, weil das Kodieren den True Peak leicht anheben kann; der Bericht erinnert daran.
 - **Geschwindigkeit:** auf einem aktuellen Computer etwa 45-fache Echtzeit (ein 6½-minütiger Stereo-Mix mit 48 kHz in etwa 8 s). Die Spracherkennung allein läuft mit deutlich über 100-facher Echtzeit.
 - **Speicher:** Sprache und Musik werden als Ganzes im Arbeitsspeicher verarbeitet. Dateien üblicher Länge (Minuten bis etwa eine Stunde) sind kein Problem; für mehrstündige Dateien mehrere GB RAM einplanen.
 - **Abhören:** Die Vorschau spielt über das Standard-Ausgabegerät des Systems (macOS CoreAudio, Windows WASAPI, Linux ALSA). Es wird nichts aufgenommen.
@@ -413,4 +413,4 @@ Die „Schließzeit“ des Gates verlängern (z. B. 1,5–2 s) oder seine Absenk
 Die Musik ist an manchen Stellen so laut, dass selbst die höchste Absenkung nicht reicht. „Höchstens absenken“ erhöhen oder den Musik-Grundpegel senken.
 
 **Kann ich MP3, AAC oder Videodateien verwenden?**
-Nicht direkt. Wandle sie zuerst in WAV um, z. B. mit ffmpeg (siehe Video-Ablauf im README).
+MP3, M4A/AAC, FLAC, OGG, Opus und AIFF gehen direkt, als Eingabe und (außer Ogg Vorbis und AIFF) als Ausgabe. Videodateien nicht: Hole zuerst den Ton heraus, z. B. mit ffmpeg (siehe Video-Ablauf im README).

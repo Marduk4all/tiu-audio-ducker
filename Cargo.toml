@@ -4,14 +4,16 @@ members = [
     "crates/tiu-audio-ducker-core",
     "crates/tiu-audio-ducker-cli",
     "crates/tiu-audio-ducker-gui",
+    "crates/tiu-audio-ducker-codec",
+    "crates/tiu-audio-ducker-opus",
     "tools/silero-ref",
     "tools/loudness-ref",
 ]
 # Das Referenzwerkzeug (mit tract) wird nur bei Bedarf gebaut, nie ausgeliefert.
-default-members = ["crates/tiu-audio-ducker-core", "crates/tiu-audio-ducker-cli", "crates/tiu-audio-ducker-gui"]
+default-members = ["crates/tiu-audio-ducker-core", "crates/tiu-audio-ducker-cli", "crates/tiu-audio-ducker-gui", "crates/tiu-audio-ducker-codec", "crates/tiu-audio-ducker-opus"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 authors = ["The TIU Audio Ducker authors"]
@@ -21,7 +23,7 @@ keywords = ["audio", "ducking", "voice-over", "podcast", "loudness"]
 categories = ["multimedia::audio", "command-line-utilities"]
 
 [workspace.dependencies]
-tiu-audio-ducker-core = { path = "crates/tiu-audio-ducker-core", version = "0.2.0" }
+tiu-audio-ducker-core = { path = "crates/tiu-audio-ducker-core", version = "0.3.0" }
 tiu-audio-ducker-cli = { path = "crates/tiu-audio-ducker-cli" }
 tract-onnx = "0.23"
 anyhow = "1"

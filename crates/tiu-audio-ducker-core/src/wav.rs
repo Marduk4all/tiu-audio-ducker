@@ -268,6 +268,38 @@ impl Tpdf {
     }
 }
 
+/// Quantisiert auf das Ganzzahlraster von `opts` (mit Dither wie `write`) und
+/// gibt das Ergebnis als Gleitkomma-Puffer zurück (Werte `q / 2^(bits-1)`, exakt
+/// darstellbar). Zweiter Rückgabewert: Anzahl der begrenzten Samples.
+/// Für Float32 bleibt der Puffer unverändert.
+pub fn quantize(buf: &AudioBuf, opts: WriteOptions) -> (AudioBuf, usize) {
+    let bits: u32 = match opts.format {
+        SampleFormat::Int16 => 16,
+        SampleFormat::Int24 => 24,
+        SampleFormat::Float32 => return (buf.clone(), 0),
+    };
+    let mut tpdf = Tpdf(opts.seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let full = (1i64 << (bits - 1)) as f64;
+    let (lo, hi) = (-full, full - 1.0);
+    let mut clipped = 0;
+    let mut out = buf.clone();
+    // Gleiche Reihenfolge wie `write`: Frame für Frame, Kanal für Kanal.
+    for i in 0..buf.frames() {
+        for (c, o) in buf.channels.iter().zip(out.channels.iter_mut()) {
+            let mut s = c[i] as f64 * full;
+            if opts.dither {
+                s += tpdf.next();
+            }
+            let q = s.round();
+            if q < lo || q > hi {
+                clipped += 1;
+            }
+            o[i] = (q.clamp(lo, hi) / full) as f32;
+        }
+    }
+    (out, clipped)
+}
+
 pub fn write(
     path: impl AsRef<Path>,
     buf: &AudioBuf,

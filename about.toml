@@ -2,6 +2,8 @@
 # Aufruf über scripts/licenses.sh
 accepted = [
     "MIT",
+    "MPL-2.0",  # symphonia (Dekoder), unverändert genutzt
+    "LGPL-3.0", # mp3lame-encoder/-sys (LAME)
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",

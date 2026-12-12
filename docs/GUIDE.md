@@ -139,7 +139,9 @@ Options override the preset.
 | `--fade-out SEC` | 2 | Fade the music out at the end, if it is cut there. |
 | `--target LUFS` | −16 | Loudness target of the mix, or `aus` (no normalization, limiter only). |
 | `--norm WHAT` | `sprache` | Measure loudness on the speech (`sprache`) or the whole mix (`mix`). |
-| `--format F` | 24 | `24`, `16` (with dither) or `f32` for `mix.wav`. Stems are always 32-bit float. |
+| `--format F` | 24 | Bit depth of the mix (WAV, FLAC): `24`, `16` (with dither) or `f32` (WAV only; FLAC then uses 24). Stems are always 32-bit float. |
+| `--to TYPE` | wav | File type of the mix: `wav`, `flac`, `mp3`, `m4a` (AAC, needs `ffmpeg`) or `opus`. The file is called `mix.<type>`. |
+| `--bitrate KBPS` | 192 / 192 / 128 | For `mp3` (64–320), `m4a` and `opus`. |
 | `--debug` | – | Also write `analysis.csv` (VAD probability and gain curves on a 10 ms grid). |
 | `--vad-threshold P` | 0.5 | Speech starts at this probability. Lower = more sensitive. |
 | `--vad-release P` | 0.35 | Speech ends below this probability. |
@@ -380,8 +382,8 @@ Each job writes into its own folder:
 
 ## 9. Formats and limits
 
-- **Input:** WAV, RF64 and BW64; PCM 16/24/32-bit int and 32-bit float; mono, stereo and more channels. Voice and music may have different sample rates and channel counts; they are matched automatically.
-- **Output:** `mix.wav` 16-bit (with dither), 24-bit or 32-bit float; stems always 32-bit float. Above 4 GB, RF64 is written automatically.
+- **Input:** WAV, RF64 and BW64 (PCM 16/24/32-bit int and 32-bit float), MP3, M4A/AAC/ALAC, FLAC, OGG Vorbis, Opus and AIFF; recognised by content, not by file extension. Mono and stereo for compressed formats, more channels for WAV. Voice and music may have different sample rates and channel counts; they are matched automatically.
+- **Output:** the mix as WAV (16-bit with dither, 24-bit or 32-bit float; RF64 above 4 GB), FLAC (16/24-bit), MP3, Opus or, with an installed `ffmpeg`, AAC in M4A. Stems are always 32-bit float WAV. For MP3/AAC/Opus choose a ceiling of −1 dBTP or lower, because encoding can raise the true peak slightly; the report reminds you.
 - **Speed:** on a current computer about 45× real time (a 6½-minute stereo mix at 48 kHz in about 8 s). Speech detection alone runs at well over 100× real time.
 - **Memory:** voice and music are processed in memory as a whole. Files of normal length (minutes up to about an hour) are no problem; for files lasting several hours, plan several GB of RAM.
 - **Listening:** the preview plays through the system's default output device (macOS CoreAudio, Windows WASAPI, Linux ALSA). Nothing is recorded.
@@ -415,4 +417,4 @@ Lengthen the gate "Release" (e.g. 1.5–2 s) or reduce its depth.
 The music is so loud at some places that even the maximum depth is not enough. Raise "Maximum depth" or lower the music bed.
 
 **Can I use MP3, AAC or video files?**
-Not directly. Convert them to WAV first, e.g. with ffmpeg (see the README's video workflow).
+MP3, M4A/AAC, FLAC, OGG, Opus and AIFF work directly, as input and (except Ogg Vorbis and AIFF) as output. Video files do not: take the audio out first, e.g. with ffmpeg (see the README's video workflow).

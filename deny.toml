@@ -1,6 +1,7 @@
 # Lizenz- und Herkunftsprüfung: `cargo deny check`
-# Erlaubt sind nur permissive Lizenzen. Eine neue Abhängigkeit mit Copyleft
-# (GPL, LGPL, AGPL, MPL …) lässt die Prüfung fehlschlagen.
+# Erlaubt sind permissive Lizenzen. Copyleft (GPL, AGPL …) lässt die Prüfung fehlschlagen.
+# Zwei bewusste Ausnahmen für die Audioformate aus TIU Audio Leveler (Version 0.3.0):
+# MPL-2.0 für symphonia (Dekoder, unverändert genutzt) und LGPL-3.0 für LAME (MP3-Ausgabe).
 
 [graph]
 all-features = true
@@ -8,6 +9,8 @@ all-features = true
 [licenses]
 allow = [
     "MIT",
+    "MPL-2.0",  # symphonia (Dekoder), unverändert genutzt; Hinweis im README
+    "LGPL-3.0", # mp3lame-encoder/-sys (LAME), Hinweis im README
     "Apache-2.0",
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",

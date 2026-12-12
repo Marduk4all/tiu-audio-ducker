@@ -1,0 +1,20 @@
+[package]
+name = "tiu-audio-ducker-codec"
+description = "TIU Audio Ducker: reading MP3/M4A/AAC/ALAC/FLAC/Ogg/Opus/AIFF and writing FLAC/MP3/Opus/AAC (formats taken from TIU Audio Leveler)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+tiu-audio-ducker-core.workspace = true
+tiu-audio-ducker-opus = { path = "../tiu-audio-ducker-opus" }
+md-5 = "0.10"
+mp3lame-encoder = "0.3.0"
+symphonia = { version = "0.6.1", default-features = false, features = ["aac", "aiff", "alac", "flac", "isomp4", "mp3", "ogg", "pcm", "vorbis", "wav"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+tiu-audio-ducker-core = { workspace = true, features = ["testsignals"] }

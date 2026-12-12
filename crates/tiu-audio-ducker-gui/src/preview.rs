@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use tiu_audio_ducker_cli::job::read_wav;
+use tiu_audio_ducker_cli::job::read_audio;
 use tiu_audio_ducker_core::AudioBuf;
 use tiu_audio_ducker_core::automation::segments::Segment;
 use tiu_audio_ducker_core::pipeline::{self, SegmentSource, Settings};
@@ -118,7 +118,7 @@ impl WavCache {
         if let Some(b) = self.0.lock().ok().and_then(|m| m.get(p).cloned()) {
             return Ok(b);
         }
-        let b = Arc::new(read_wav(p)?);
+        let b = Arc::new(read_audio(p)?);
         if let Ok(mut m) = self.0.lock() {
             if m.len() >= 4 {
                 m.clear();

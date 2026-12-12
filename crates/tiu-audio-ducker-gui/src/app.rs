@@ -14,6 +14,7 @@ use crate::presets;
 use crate::preview::{self, Preview, WavCache};
 use crate::theme::{self, section};
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke, vec2};
+use tiu_audio_ducker_cli::job::{INPUT_EXTENSIONS, OutputKind};
 use tiu_audio_ducker_core::align::LengthMode;
 use tiu_audio_ducker_core::automation::envelope::{EnvelopeParams, PauseMode};
 use tiu_audio_ducker_core::automation::gate::GateParams;
@@ -90,7 +91,13 @@ pub struct App {
     pause_style: PauseStyle,
     base_pause_style: PauseStyle,
     format: SampleFormat,
+    /// Dateiformat der Mischung (mix.<ext>); Stems bleiben WAV.
+    out_kind: OutputKind,
     pub jobs: usize,
+    /// Aufgeklappte Einstellungsgruppe (Ziehharmonika).
+    open_group: Option<&'static str>,
+    /// Zeitbereiche des Prüfhinweises unter der Maus (werden in der Vorschau markiert).
+    qa_hover: Vec<(f64, f64)>,
     // Vorschau
     selected: usize,
     /// Sichtbarer Zeitausschnitt der Vorschau.
@@ -139,9 +146,20 @@ fn default_pause_style(p: Preset) -> PauseStyle {
     pause_style_of(&p.settings().envelope)
 }
 
-fn is_wav(p: &Path) -> bool {
-    p.extension()
-        .is_some_and(|e| e.to_string_lossy().eq_ignore_ascii_case("wav"))
+/// Erkennt unterstützte Audiodateien an der Endung (der Inhalt wird beim Lesen geprüft).
+fn is_audio(p: &Path) -> bool {
+    p.extension().is_some_and(|e| {
+        let e = e.to_string_lossy().to_ascii_lowercase();
+        INPUT_EXTENSIONS.contains(&e.as_str())
+    })
+}
+
+/// Dateiendungen für Dialoge, klein und groß geschrieben.
+fn audio_filter() -> Vec<String> {
+    INPUT_EXTENSIONS
+        .iter()
+        .flat_map(|e| [e.to_string(), e.to_ascii_uppercase()])
+        .collect()
 }
 
 /// Dateiname als Musik erkennen („musik“, „music“ im Namen).
@@ -235,7 +253,10 @@ impl App {
             pause_style: default_pause_style(preset),
             base_pause_style: default_pause_style(preset),
             format: SampleFormat::Int24,
+            out_kind: OutputKind::Wav,
             jobs: default_jobs(),
+            open_group: None,
+            qa_hover: Vec::new(),
             selected: 0,
             zoom: Zoom::Speech,
             cache: WavCache::default(),
@@ -266,10 +287,10 @@ impl App {
         matches!((&self.preview, self.key()), (Some((k, Ok(_))), Some(cur)) if *k == cur)
     }
 
-    /// Dateien hinzufügen (Dialog oder Ziehen ins Fenster). Nicht-WAV wird ignoriert;
+    /// Dateien hinzufügen (Dialog oder Ziehen ins Fenster). Andere Dateitypen werden ignoriert;
     /// Namen mit „musik“/„music“ werden zur Musik, alles andere zur Sprache.
     pub fn add_files(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
-        for p in paths.into_iter().filter(|p| is_wav(p)) {
+        for p in paths.into_iter().filter(|p| is_audio(p)) {
             if looks_like_music(&p) {
                 self.music = Some(p);
             } else if !self.speech.contains(&p) {
@@ -438,6 +459,7 @@ impl App {
             settings: self.settings,
             label: self.label(),
             write: self.write_options(),
+            kind: self.out_kind,
             jobs: self.jobs,
             existing,
             notify: None,
@@ -478,7 +500,7 @@ impl App {
                 .button(l.t("Sprachdateien hinzufügen…", "Add speech files…"))
                 .clicked()
                 && let Some(files) = rfd::FileDialog::new()
-                    .add_filter("WAV", &["wav", "WAV"])
+                    .add_filter(l.t("Audio", "Audio"), &audio_filter())
                     .pick_files()
             {
                 for f in files {
@@ -526,7 +548,7 @@ impl App {
             );
             if ui.button(l.t("Musik wählen…", "Choose music…")).clicked()
                 && let Some(f) = rfd::FileDialog::new()
-                    .add_filter("WAV", &["wav", "WAV"])
+                    .add_filter(l.t("Audio", "Audio"), &audio_filter())
                     .pick_file()
             {
                 self.set_music(f);
@@ -737,203 +759,226 @@ impl App {
         let l = self.lang;
         let before = (self.settings, self.pause_style, self.format);
         let s = &mut self.settings;
+        let open = &mut self.open_group;
 
-        group(ui, l, l.t("Ducking", "Ducking"), "g-duck", |ui, fine| {
-            let mut fixed = matches!(s.depth, Depth::Fixed(_));
-            let mode = row(ui, l.t("Art", "Mode"), l.t(
+        group(
+            ui,
+            l,
+            open,
+            l.t("Ducking", "Ducking"),
+            "g-duck",
+            |ui, fine| {
+                let mut fixed = matches!(s.depth, Depth::Fixed(_));
+                let mode = row(ui, l.t("Art", "Mode"), l.t(
                 "Lautheitsabstand: Tiefe je Segment so, dass die Sprache den Abstand über der Musik hat. Fest: immer gleich tief.",
                 "Loudness gap: depth per segment so that speech sits this far above the music. Fixed: always the same depth.",
             ));
-            egui::ComboBox::from_id_salt("depth-mode")
-                .selected_text(if fixed {
-                    l.t("feste Absenkung", "fixed depth")
-                } else {
-                    l.t("Lautheitsabstand", "loudness gap")
-                })
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut fixed, false, l.t("Lautheitsabstand", "loudness gap"));
-                    ui.selectable_value(&mut fixed, true, l.t("feste Absenkung", "fixed depth"));
-                })
-                .response
-                .labelled_by(mode);
-            ui.end_row();
-            if fixed != matches!(s.depth, Depth::Fixed(_)) {
-                s.depth = if fixed {
-                    Depth::Fixed(12.0)
-                } else {
-                    Depth::Target(LoudnessTarget::default())
-                };
-            }
-            match &mut s.depth {
-                Depth::Target(t) => {
-                    if fine {
-                        f64_row(
-                            ui,
-                            l,
-                            l.t("Mindestens absenken", "Minimum depth"),
-                            l.t(
-                                "Auch bei leiser Musik mindestens so tief",
-                                "At least this deep, even with quiet music",
-                            ),
-                            &mut t.min_depth_db,
-                            0.0..=20.0,
-                            "dB",
-                            1,
-                        );
-                        f64_row(
-                            ui,
-                            l,
-                            l.t("Höchstens absenken", "Maximum depth"),
-                            l.t("Nie tiefer als dies", "Never deeper than this"),
-                            &mut t.max_depth_db,
-                            6.0..=40.0,
-                            "dB",
-                            1,
-                        );
+                egui::ComboBox::from_id_salt("depth-mode")
+                    .selected_text(if fixed {
+                        l.t("feste Absenkung", "fixed depth")
                     } else {
-                        f64_row(
-                            ui,
-                            l,
-                            l.t("Abstand Sprache über Musik", "Speech above music"),
-                            l.t(
-                                "Wie weit die Sprache lauter ist als die Musik unter ihr",
-                                "How much louder the speech is than the music beneath it",
-                            ),
-                            &mut t.gap_lu,
-                            3.0..=30.0,
-                            "LU",
-                            1,
+                        l.t("Lautheitsabstand", "loudness gap")
+                    })
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(
+                            &mut fixed,
+                            false,
+                            l.t("Lautheitsabstand", "loudness gap"),
                         );
+                        ui.selectable_value(
+                            &mut fixed,
+                            true,
+                            l.t("feste Absenkung", "fixed depth"),
+                        );
+                    })
+                    .response
+                    .labelled_by(mode);
+                ui.end_row();
+                if fixed != matches!(s.depth, Depth::Fixed(_)) {
+                    s.depth = if fixed {
+                        Depth::Fixed(12.0)
+                    } else {
+                        Depth::Target(LoudnessTarget::default())
+                    };
+                }
+                match &mut s.depth {
+                    Depth::Target(t) => {
+                        if fine {
+                            f64_row(
+                                ui,
+                                l,
+                                l.t("Mindestens absenken", "Minimum depth"),
+                                l.t(
+                                    "Auch bei leiser Musik mindestens so tief",
+                                    "At least this deep, even with quiet music",
+                                ),
+                                &mut t.min_depth_db,
+                                0.0..=20.0,
+                                "dB",
+                                1,
+                            );
+                            f64_row(
+                                ui,
+                                l,
+                                l.t("Höchstens absenken", "Maximum depth"),
+                                l.t("Nie tiefer als dies", "Never deeper than this"),
+                                &mut t.max_depth_db,
+                                6.0..=40.0,
+                                "dB",
+                                1,
+                            );
+                        } else {
+                            f64_row(
+                                ui,
+                                l,
+                                l.t("Abstand Sprache über Musik", "Speech above music"),
+                                l.t(
+                                    "Wie weit die Sprache lauter ist als die Musik unter ihr",
+                                    "How much louder the speech is than the music beneath it",
+                                ),
+                                &mut t.gap_lu,
+                                3.0..=30.0,
+                                "LU",
+                                1,
+                            );
+                        }
+                    }
+                    Depth::Fixed(d) => {
+                        if !fine {
+                            f32_row(
+                                ui,
+                                l,
+                                l.t("Absenkung", "Depth"),
+                                l.t(
+                                    "Musik während der Sprache um so viel leiser",
+                                    "Music this much quieter during speech",
+                                ),
+                                d,
+                                1.0..=40.0,
+                                "dB",
+                                1,
+                            );
+                        }
                     }
                 }
-                Depth::Fixed(d) => {
-                    if !fine {
-                        f32_row(
-                            ui,
-                            l,
-                            l.t("Absenkung", "Depth"),
-                            l.t(
-                                "Musik während der Sprache um so viel leiser",
-                                "Music this much quieter during speech",
-                            ),
-                            d,
-                            1.0..=40.0,
-                            "dB",
-                            1,
-                        );
-                    }
-                }
-            }
-        });
+            },
+        );
 
-        group(ui, l, l.t("Pausen", "Pauses"), "g-pause", |ui, fine| {
-            let env = &mut s.envelope;
-            if fine {
-                f64_row(
-                    ui,
-                    l,
-                    l.t("Vorlauf", "Pre-roll"),
-                    l.t(
-                        "So lange vor Sprachbeginn ist die Musik ganz unten",
-                        "The music is fully down this long before speech starts",
-                    ),
-                    &mut env.preroll,
-                    0.0..=2.0,
-                    "s",
-                    2,
-                );
-                f64_row(
-                    ui,
-                    l,
-                    l.t("Absenken", "Attack"),
-                    l.t("Dauer des Absenkens", "Duration of the fade down"),
-                    &mut env.attack,
-                    0.05..=2.0,
-                    "s",
-                    2,
-                );
-                f64_row(
-                    ui,
-                    l,
-                    l.t("Halten", "Hold"),
-                    l.t("Haltezeit nach Sprachende", "Hold time after speech ends"),
-                    &mut env.hold,
-                    0.0..=3.0,
-                    "s",
-                    2,
-                );
-                f64_row(
-                    ui,
-                    l,
-                    l.t("Zurückblenden", "Release"),
-                    l.t("Dauer des Zurückblendens", "Duration of the fade back up"),
-                    &mut env.release,
-                    0.1..=6.0,
-                    "s",
-                    2,
-                );
-                f64_row(
-                    ui,
-                    l,
-                    l.t("Pausen überbrücken bis", "Bridge pauses up to"),
-                    l.t(
-                        "Kürzere Sprechpausen lassen die Musik unten",
-                        "Shorter pauses keep the music down",
-                    ),
-                    &mut env.bridge_gap,
-                    0.0..=10.0,
-                    "s",
-                    1,
-                );
-                if let PauseMode::TwoStage {
-                    block_gap,
-                    pause_fraction,
-                } = &mut env.pause
-                {
+        group(
+            ui,
+            l,
+            open,
+            l.t("Pausen", "Pauses"),
+            "g-pause",
+            |ui, fine| {
+                let env = &mut s.envelope;
+                if fine {
                     f64_row(
                         ui,
                         l,
-                        l.t("Block-Lücke", "Block gap"),
+                        l.t("Vorlauf", "Pre-roll"),
                         l.t(
-                            "Sätze mit kürzeren Lücken bilden einen Block",
-                            "Sentences with shorter gaps form a block",
+                            "So lange vor Sprachbeginn ist die Musik ganz unten",
+                            "The music is fully down this long before speech starts",
                         ),
-                        block_gap,
-                        1.0..=30.0,
+                        &mut env.preroll,
+                        0.0..=2.0,
+                        "s",
+                        2,
+                    );
+                    f64_row(
+                        ui,
+                        l,
+                        l.t("Absenken", "Attack"),
+                        l.t("Dauer des Absenkens", "Duration of the fade down"),
+                        &mut env.attack,
+                        0.05..=2.0,
+                        "s",
+                        2,
+                    );
+                    f64_row(
+                        ui,
+                        l,
+                        l.t("Halten", "Hold"),
+                        l.t("Haltezeit nach Sprachende", "Hold time after speech ends"),
+                        &mut env.hold,
+                        0.0..=3.0,
+                        "s",
+                        2,
+                    );
+                    f64_row(
+                        ui,
+                        l,
+                        l.t("Zurückblenden", "Release"),
+                        l.t("Dauer des Zurückblendens", "Duration of the fade back up"),
+                        &mut env.release,
+                        0.1..=6.0,
+                        "s",
+                        2,
+                    );
+                    f64_row(
+                        ui,
+                        l,
+                        l.t("Pausen überbrücken bis", "Bridge pauses up to"),
+                        l.t(
+                            "Kürzere Sprechpausen lassen die Musik unten",
+                            "Shorter pauses keep the music down",
+                        ),
+                        &mut env.bridge_gap,
+                        0.0..=10.0,
                         "s",
                         1,
                     );
-                    let mut pct = *pause_fraction as f64 * 100.0;
-                    if f64_row(ui, l, l.t("Tiefe in Pausen", "Depth in pauses"),
+                    if let PauseMode::TwoStage {
+                        block_gap,
+                        pause_fraction,
+                    } = &mut env.pause
+                    {
+                        f64_row(
+                            ui,
+                            l,
+                            l.t("Block-Lücke", "Block gap"),
+                            l.t(
+                                "Sätze mit kürzeren Lücken bilden einen Block",
+                                "Sentences with shorter gaps form a block",
+                            ),
+                            block_gap,
+                            1.0..=30.0,
+                            "s",
+                            1,
+                        );
+                        let mut pct = *pause_fraction as f64 * 100.0;
+                        if f64_row(ui, l, l.t("Tiefe in Pausen", "Depth in pauses"),
                         l.t("Anteil der Sprachabsenkung, der in Pausen innerhalb eines Blocks bleibt", "Share of the speech depth kept during pauses within a block"),
                         &mut pct, 0.0..=100.0, "%", 0) {
                         *pause_fraction = (pct / 100.0) as f32;
                     }
-                }
-            } else {
-                let name = row(ui, l.t("Pausen-Stil", "Pause style"), l.t(
+                    }
+                } else {
+                    let name = row(ui, l.t("Pausen-Stil", "Pause style"), l.t(
                     "Zweistufig: in Pausen halb abgesenkt. Langsam zurück: weiches, spätes Zurückblenden. Voll: Musik kommt in jeder Pause ganz zurück.",
                     "Two-stage: half depth in pauses. Slow: late, gentle return. Full: music comes fully back in every pause.",
                 ));
-                let mut st = self.pause_style;
-                egui::ComboBox::from_id_salt("pause-style")
-                    .selected_text(pause_text(l, st))
-                    .show_ui(ui, |ui| {
-                        for p in [PauseStyle::TwoStage, PauseStyle::Slow, PauseStyle::Full] {
-                            ui.selectable_value(&mut st, p, pause_text(l, p));
-                        }
-                    })
-                    .response
-                    .labelled_by(name);
-                ui.end_row();
-                if st != self.pause_style {
-                    self.pause_style = st;
-                    *env = st.envelope();
+                    let mut st = self.pause_style;
+                    egui::ComboBox::from_id_salt("pause-style")
+                        .selected_text(pause_text(l, st))
+                        .show_ui(ui, |ui| {
+                            for p in [PauseStyle::TwoStage, PauseStyle::Slow, PauseStyle::Full] {
+                                ui.selectable_value(&mut st, p, pause_text(l, p));
+                            }
+                        })
+                        .response
+                        .labelled_by(name);
+                    ui.end_row();
+                    if st != self.pause_style {
+                        self.pause_style = st;
+                        *env = st.envelope();
+                    }
                 }
-            }
-        });
+            },
+        );
 
-        group(ui, l, l.t("Musik", "Music"), "g-music", |ui, fine| {
+        group(ui, l, open, l.t("Musik", "Music"), "g-music", |ui, fine| {
             if fine {
                 let mut cut = matches!(s.length, LengthMode::Speech { .. });
                 let name = row(
@@ -1030,6 +1075,7 @@ impl App {
         group(
             ui,
             l,
+            open,
             l.t("Sprach-Gate", "Speech gate"),
             "g-gate",
             |ui, fine| {
@@ -1135,6 +1181,7 @@ impl App {
         group(
             ui,
             l,
+            open,
             l.t("Spracherkennung", "Speech detection"),
             "g-vad",
             |ui, fine| {
@@ -1208,6 +1255,7 @@ impl App {
         group(
             ui,
             l,
+            open,
             l.t("Lautheit und Limiter", "Loudness and limiter"),
             "g-loud",
             |ui, fine| {
@@ -1288,38 +1336,114 @@ impl App {
         );
 
         let format = &mut self.format;
-        group(ui, l, l.t("Ausgabe", "Output"), "g-out", |ui, fine| {
-            if fine {
-                ui.label(egui::RichText::new(l.t(
-                    "Je Sprachdatei ein Ordner daneben: mix.wav, speech.wav, music_ducked.wav, Segmente, Automation, report.txt",
-                    "One folder per speech file next to it: mix.wav, speech.wav, music_ducked.wav, segments, automation, report.txt",
+        let out_kind = &mut self.out_kind;
+        group(
+            ui,
+            l,
+            open,
+            l.t("Ausgabe", "Output"),
+            "g-out",
+            |ui, fine| {
+                if fine {
+                    ui.label(egui::RichText::new(l.t(
+                    "Je Sprachdatei ein Ordner daneben: mix.wav (oder FLAC/MP3/M4A/Opus), speech.wav, music_ducked.wav, Segmente, Automation, report.txt",
+                    "One folder per speech file next to it: mix.wav (or FLAC/MP3/M4A/Opus), speech.wav, music_ducked.wav, segments, automation, report.txt",
                 )).weak());
-                ui.end_row();
-                return;
-            }
-            let name = row(
+                    ui.end_row();
+                    return;
+                }
+                let name = row(
                 ui,
-                l.t("Format", "Format"),
+                l.t("Dateityp", "File type"),
                 l.t(
-                    "Format von mix.wav (Einzelspuren immer 32 Bit Float)",
-                    "Format of mix.wav (stems always 32-bit float)",
+                    "Dateityp der Mischung; Einzelspuren bleiben WAV. M4A (AAC) braucht ein installiertes ffmpeg",
+                    "File type of the mix; stems stay WAV. M4A (AAC) needs ffmpeg installed",
                 ),
             );
-            egui::ComboBox::from_id_salt("format")
-                .selected_text(format_text(*format))
-                .show_ui(ui, |ui| {
-                    for f in [
-                        SampleFormat::Int24,
-                        SampleFormat::Int16,
-                        SampleFormat::Float32,
-                    ] {
-                        ui.selectable_value(format, f, format_text(f));
+                egui::ComboBox::from_id_salt("out-kind")
+                    .selected_text(kind_text(*out_kind))
+                    .show_ui(ui, |ui| {
+                        for k in [
+                            OutputKind::Wav,
+                            OutputKind::Flac,
+                            OutputKind::Mp3(192),
+                            OutputKind::M4a(192),
+                            OutputKind::Opus(128),
+                        ] {
+                            let same =
+                                std::mem::discriminant(&k) == std::mem::discriminant(out_kind);
+                            if ui.selectable_label(same, kind_text(k)).clicked() && !same {
+                                *out_kind = k;
+                            }
+                        }
+                    })
+                    .response
+                    .labelled_by(name);
+                ui.end_row();
+                let (is_mp3, is_m4a) = (
+                    matches!(out_kind, OutputKind::Mp3(_)),
+                    matches!(out_kind, OutputKind::M4a(_)),
+                );
+                if let OutputKind::Mp3(k) | OutputKind::M4a(k) | OutputKind::Opus(k) = out_kind {
+                    let name = row(
+                        ui,
+                        l.t("Bitrate", "Bitrate"),
+                        l.t(
+                            "Datenrate der verlustbehafteten Datei",
+                            "Data rate of the lossy file",
+                        ),
+                    );
+                    let choices: &[u32] = if is_mp3 {
+                        &[96, 128, 160, 192, 256, 320]
+                    } else {
+                        &[64, 96, 128, 160, 192, 256]
+                    };
+                    egui::ComboBox::from_id_salt("out-kbps")
+                        .selected_text(format!("{k} kbit/s"))
+                        .show_ui(ui, |ui| {
+                            for &c in choices {
+                                ui.selectable_value(k, c, format!("{c} kbit/s"));
+                            }
+                        })
+                        .response
+                        .labelled_by(name);
+                    ui.end_row();
+                    if is_m4a && !tiu_audio_ducker_codec::ffmpeg_available() {
+                        ui.label(
+                            egui::RichText::new(l.t(
+                                "ffmpeg nicht gefunden – M4A kann nicht geschrieben werden",
+                                "ffmpeg not found – M4A cannot be written",
+                            ))
+                            .color(theme::ERROR),
+                        );
+                        ui.end_row();
                     }
-                })
-                .response
-                .labelled_by(name);
-            ui.end_row();
-        });
+                } else {
+                    let name = row(
+                    ui,
+                    l.t("Bittiefe", "Bit depth"),
+                    l.t(
+                        "Bittiefe der Mischung (Einzelspuren immer 32 Bit Float; FLAC kennt kein Float, dort 24 Bit)",
+                        "Bit depth of the mix (stems always 32-bit float; FLAC has no float, 24-bit is used)",
+                    ),
+                );
+                    egui::ComboBox::from_id_salt("format")
+                        .selected_text(format_text(*format))
+                        .show_ui(ui, |ui| {
+                            for f in [
+                                SampleFormat::Int24,
+                                SampleFormat::Int16,
+                                SampleFormat::Float32,
+                            ] {
+                                ui.selectable_value(format, f, format_text(f));
+                            }
+                        })
+                        .response
+                        .labelled_by(name);
+                }
+                ui.end_row();
+            },
+        );
 
         if (self.settings, self.pause_style, self.format) != before {
             self.changed();
@@ -1410,7 +1534,7 @@ impl App {
             Some((_, Ok(p))) => {
                 let range = view.unwrap_or((0.0, p.duration));
                 let playhead = self.player.has_clip().then(|| self.player.position());
-                let act = draw_preview(ui, l, p, range, busy, playhead);
+                let act = draw_preview(ui, l, p, range, busy, playhead, &self.qa_hover);
                 if let Some(t) = act.seek {
                     self.player.seek(t);
                 }
@@ -1431,12 +1555,19 @@ impl App {
                         l.t("Segmente", "segments"),
                     ));
                 });
-                qa_lines(ui, l, &p.qa, false);
+                let mut hovered = Vec::new();
+                qa_lines(ui, l, &p.qa, false, &mut hovered);
+                if hovered != self.qa_hover {
+                    self.qa_hover = hovered;
+                    ui.ctx().request_repaint();
+                }
             }
             Some((_, Err(e))) => {
+                self.qa_hover.clear();
                 ui.colored_label(theme::ERROR, e);
             }
             None => {
+                self.qa_hover.clear();
                 ui.horizontal(|ui| {
                     ui.add(egui::Spinner::new().color(theme::ACCENT));
                     ui.label(l.t("Vorschau wird berechnet …", "Computing preview …"));
@@ -1826,7 +1957,7 @@ impl App {
                 for o in &f.files {
                     if let FileStatus::Done(j) = &o.status {
                         ui.label(egui::RichText::new(file_name(&o.speech)).strong());
-                        qa_lines(ui, l, &j.qa, true);
+                        qa_lines(ui, l, &j.qa, true, &mut Vec::new());
                         ui.add_space(4.0);
                     }
                 }
@@ -1864,6 +1995,16 @@ fn pause_text(l: Lang, p: PauseStyle) -> &'static str {
     }
 }
 
+fn kind_text(k: OutputKind) -> &'static str {
+    match k {
+        OutputKind::Wav => "WAV",
+        OutputKind::Flac => "FLAC",
+        OutputKind::Mp3(_) => "MP3",
+        OutputKind::M4a(_) => "M4A (AAC)",
+        OutputKind::Opus(_) => "Opus",
+    }
+}
+
 fn format_text(f: SampleFormat) -> &'static str {
     match f {
         SampleFormat::Int24 => "24 Bit",
@@ -1873,16 +2014,19 @@ fn format_text(f: SampleFormat) -> &'static str {
 }
 
 /// Einklappbare Gruppe mit Grundeinstellungen und „Feineinstellungen“ (wie TIU Audio Leveler).
+/// Ziehharmonika wie im Leveler: höchstens eine Gruppe ist offen (`open` merkt sich welche).
 fn group(
     ui: &mut egui::Ui,
     l: Lang,
+    open: &mut Option<&'static str>,
     title: &str,
-    id: &str,
+    id: &'static str,
     mut body: impl FnMut(&mut egui::Ui, bool),
 ) {
-    egui::CollapsingHeader::new(title)
+    let is_open = *open == Some(id);
+    let r = egui::CollapsingHeader::new(title)
         .id_salt(id)
-        .default_open(false)
+        .open(Some(is_open))
         .show(ui, |ui| {
             egui::Grid::new(format!("{id}-p"))
                 .num_columns(2)
@@ -1897,6 +2041,9 @@ fn group(
                         .show(ui, |ui| body(ui, true));
                 });
         });
+    if r.header_response.clicked() {
+        *open = if is_open { None } else { Some(id) };
+    }
 }
 
 /// Bezeichnung in der linken Spalte (mit Hilfetext); liefert die Id für `labelled_by`.
@@ -2005,22 +2152,42 @@ fn opt_row(
     changed
 }
 
-/// Prüfpunkte farbig (✔ grün, ✗ rot, Info grau).
-fn qa_lines(ui: &mut egui::Ui, l: Lang, q: &tiu_audio_ducker_core::qa::QaReport, all: bool) {
+/// Prüfpunkte farbig (✔ grün, ! orange, Info grau).
+/// Prüfzeilen. Fährt die Maus über eine Zeile mit Ortsangabe, landen deren Zeitbereiche in
+/// `hovered` (die Vorschau markiert sie).
+fn qa_lines(
+    ui: &mut egui::Ui,
+    l: Lang,
+    q: &tiu_audio_ducker_core::qa::QaReport,
+    all: bool,
+    hovered: &mut Vec<(f64, f64)>,
+) {
     for i in &q.items {
         let (mark, color) = match i.pass {
             Some(true) => ("✔", theme::OK),
-            Some(false) => ("✗", theme::ERROR),
+            Some(false) => ("!", theme::WARN),
             None => ("·", ui.visuals().weak_text_color()),
         };
         if !all && i.pass != Some(false) {
             continue;
         }
-        ui.horizontal_wrapped(|ui| {
-            ui.colored_label(color, mark);
+        let row = ui.horizontal_wrapped(|ui| {
+            ui.label(egui::RichText::new(mark).strong().color(color));
             ui.label(egui::RichText::new(qa_name(l, i.name)).strong());
             ui.label(egui::RichText::new(&i.detail).weak());
         });
+        if !i.spans.is_empty() {
+            let rect = row.response.rect;
+            if ui.rect_contains_pointer(rect) {
+                hovered.clone_from(&i.spans);
+                ui.painter().rect_stroke(
+                    rect.expand(2.0),
+                    3.0,
+                    Stroke::new(1.0, color.gamma_multiply(0.6)),
+                    egui::StrokeKind::Outside,
+                );
+            }
+        }
     }
     if !all && q.passed() {
         ui.colored_label(theme::OK, l.t("Prüfung bestanden ✔", "Check passed ✔"));
@@ -2067,6 +2234,7 @@ fn draw_preview(
     range: (f64, f64),
     busy: bool,
     playhead: Option<f64>,
+    marked: &[(f64, f64)],
 ) -> PreviewAction {
     let (t0, t1) = (range.0, range.1.max(range.0 + 0.1));
     let w = ui.available_width().max(200.0);
@@ -2156,6 +2324,34 @@ fn draw_preview(
     }
     painter.add(egui::Shape::line(gain_pts, Stroke::new(2.0, theme::GOLD)));
 
+    // Vom Prüfhinweis markierte Stellen (Maus über der Prüfzeile)
+    for &(a, b) in marked {
+        if b < t0 || a > t1 {
+            continue;
+        }
+        let x0 = x_of(a.max(t0));
+        let x1 = x_of(b.min(t1)).max(x0 + 5.0).min(inner.right());
+        let r = Rect::from_min_max(Pos2::new(x0, inner.top()), Pos2::new(x1, inner.bottom()));
+        painter.rect_filled(r, 2.0, theme::WARN.gamma_multiply(0.20));
+        painter.rect_stroke(
+            r,
+            2.0,
+            Stroke::new(2.0, theme::WARN),
+            egui::StrokeKind::Inside,
+        );
+        // Dreieck oben als Zeiger, auch bei sehr schmalen Bereichen gut zu sehen
+        let cx = (x0 + x1) / 2.0;
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                Pos2::new(cx - 6.0, rect.top() + 2.0),
+                Pos2::new(cx + 6.0, rect.top() + 2.0),
+                Pos2::new(cx, inner.top() + 2.0),
+            ],
+            theme::WARN,
+            Stroke::NONE,
+        ));
+    }
+
     // Beschriftung
     let font = egui::FontId::proportional(11.0);
     let weak = ui.visuals().weak_text_color();
@@ -2209,13 +2405,33 @@ fn draw_preview(
         t += step;
     }
     if busy {
-        painter.text(
-            rect.right_top() + vec2(-10.0, 3.0),
-            egui::Align2::RIGHT_TOP,
-            l.t("wird aktualisiert …", "updating …"),
-            font.clone(),
-            theme::ACCENT,
+        // Hinweis fett und deutlich blinkend (weiße Schrift auf kräftigem Feld), damit man
+        // bemerkt, dass gerade neu gerechnet wird.
+        let time = ui.ctx().input(|i| i.time);
+        // Fast rechteckiges Blinken mit weichen Flanken, rund 1,7 Hz.
+        let wave = (time * std::f64::consts::TAU / 0.6).sin() as f32;
+        let on = ((wave * 3.0).clamp(-1.0, 1.0) + 1.0) / 2.0;
+        let alpha = 0.12 + 0.88 * on;
+        let galley = painter.layout_no_wrap(
+            l.t("WIRD AKTUALISIERT …", "UPDATING …").to_string(),
+            egui::FontId::proportional(16.0),
+            egui::Color32::WHITE.gamma_multiply(0.5 + 0.5 * alpha),
         );
+        let pos = rect.right_top() + vec2(-16.0 - galley.size().x, 8.0);
+        painter.rect_filled(
+            egui::Rect::from_min_size(pos, galley.size()).expand2(vec2(9.0, 4.0)),
+            egui::CornerRadius::same(12),
+            theme::ACCENT.gamma_multiply(alpha),
+        );
+        // Fett: Text mehrfach leicht versetzt zeichnen (wie in der Kopfzeile).
+        for k in 0..=3 {
+            painter.galley(
+                pos + vec2(0.3 * k as f32, 0.0),
+                galley.clone(),
+                egui::Color32::WHITE,
+            );
+        }
+        ui.ctx().request_repaint_after(Duration::from_millis(40));
     }
     // Abspielposition
     if let Some(t) = playhead.filter(|t| *t >= t0 && *t <= t1) {
@@ -2382,7 +2598,14 @@ impl eframe::App for App {
                     section(ui, "2", l.t("Einstellungen", "Settings"));
                     self.ui_presets(ui);
                     ui.add_space(4.0);
-                    self.ui_settings(ui);
+                    // Alle Parameter unter einer Kopfzeile, wie im Leveler: spart Platz.
+                    egui::CollapsingHeader::new(
+                        egui::RichText::new(l.t("Verarbeitungsstufen", "Processing stages"))
+                            .strong(),
+                    )
+                    .id_salt("stages")
+                    .default_open(false)
+                    .show(ui, |ui| self.ui_settings(ui));
                 });
                 if self.key().is_some() {
                     ui.separator();
