@@ -199,14 +199,17 @@ The window is laid out from top to bottom:
 2. **Settings**
    - **Preset:** choose a built-in preset or one of your own ("Custom", see section 5). "Load…" opens any preset file, "Save…" stores the current values. "Reset" restores the selected or loaded preset; "– modified" shows that you changed something.
    - **On start:** the app starts with the selected preset next time.
-   - Below are the setting groups (section 5). Each group shows the important controls; the rest are under "Fine tuning". Hover over a control for a short explanation.
+   - All setting groups (section 5) sit under **"Processing stages"**, which is closed at start to save space. Only one group is open at a time: opening another one closes the first. Each group shows the important controls; the rest are under "Fine tuning". Hover over a control for a short explanation.
 3. **Preview** – calculated automatically 0.4 s after each change:
    - **Graph:** speech waveform (teal), music before (light) and after ducking (indigo), the music gain (gold line) and the detected speech (gold background). Hover to see time and gain.
    - **View:** "Speech region" (5 s before to 10 s after the speech) or "Whole". Zoom with pinch or Ctrl/⌘ + mouse wheel (around the pointer) or the + / − buttons; scroll sideways with a swipe, Shift + mouse wheel or the bar below the graph.
    - **Listen:** "▶ Listen" or the space bar starts and stops. Click or drag in the graph to set the position. Source: **Result** (final mix), **Without ducking** (same levels, music not ducked) or **Music only**. When you change a setting, playback continues at the same position with the new result, so you can hear the difference directly.
    - Below the graph: loudness, true peak, limiter reduction, music bed, number of segments and the check result.
+   - **Check notes:** a note with an orange **!** means the check found something (it is a hint, not an error; the export still works). **Hover over the note** and the affected places are marked in the graph with an orange field and a triangle, for example the speech sections where the music is too loud. This works for "Speech/music gap", "Music down before speech" and "Clipped samples"; if the place is outside the visible part, switch the view to "Whole".
+   - While the preview is recalculated, a blinking **UPDATING …** appears in the graph.
    - With several voice files, "File" selects which one is previewed.
 4. **Export** (bottom bar), with "Parallel files" (1–8) and the status.
+   - In the group **Output** you choose the file type of the mix (WAV, FLAC, MP3, M4A/AAC, Opus), the bit depth (WAV, FLAC) or the bitrate (MP3, M4A, Opus). M4A needs `ffmpeg`; the app shows a note if it is missing. The stems stay WAV.
    - Each voice file gets a folder **next to it**: `interview.wav` → `interview-ducked-podcast/` (with your own preset, its name is used).
    - If folders already exist, a dialog asks: "Overwrite", "Skip existing" or "Cancel". Originals are never modified.
 5. **Result:** a table with status, segments, LUFS, true peak, limiter and check for each file, "Check reports" (the full report per file) and "Open folder".
@@ -414,7 +417,7 @@ Change "Speech above music" (gap). For the music between sentences, change "Lowe
 Lengthen the gate "Release" (e.g. 1.5–2 s) or reduce its depth.
 
 **The check says "Abstand Sprache/Musik" failed.**
-The music is so loud at some places that even the maximum depth is not enough. Raise "Maximum depth" or lower the music bed.
+The music is so loud at some places that even the maximum depth is not enough. Raise "Maximum depth" or lower the music bed. In the app, hover over the orange note to see the affected places in the graph.
 
 **Can I use MP3, AAC or video files?**
 MP3, M4A/AAC, FLAC, OGG, Opus and AIFF work directly, as input and (except Ogg Vorbis and AIFF) as output. Video files do not: take the audio out first, e.g. with ffmpeg (see the README's video workflow).

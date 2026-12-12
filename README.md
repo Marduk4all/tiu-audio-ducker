@@ -73,7 +73,7 @@ You can use it as a **desktop app** (macOS, Windows, Linux) with a preview you c
 | **Speech gate** | Lowers the voice track between sentences (25 dB by default) against wind, breathing and room noise, with a soft 1.2 s release. |
 | **Fades and length** | Fade in at the start, fade out when the music is cut; full length or "speech end + tail". |
 | **Loudness and true peak** | Normalization measured on the speech (or the whole mix), true-peak limiter with 8× oversampling, default −1 dBTP. |
-| **Preview and listening** | Waveforms, gain curve and detected speech in the app; listen to the result, the mix without ducking, or the music alone; zoom and scroll. |
+| **Preview and listening** | Waveforms, gain curve and detected speech in the app; listen to the result, the mix without ducking, or the music alone; zoom and scroll. Hover over a check note and the affected places are marked in the waveform. |
 | **Presets** | `podcast` (default), `video`, `radio`, `hoerbuch`, plus your own presets (TOML) that the app and the command line share. |
 | **Results** | `mix.wav`, stems at mix level (`speech.wav`, `music_ducked.wav`), detected segments (CSV and Audacity labels), gain automation, and a check report. |
 | **Formats** | Input: WAV/RF64/BW64, MP3, M4A/AAC/ALAC, FLAC, OGG Vorbis, Opus, AIFF. Output of the mix: WAV (16-bit with dither, 24-bit, 32-bit float; RF64 above 4 GB), FLAC, MP3, Opus built in; AAC (M4A) needs an installed `ffmpeg`. Stems stay 32-bit float WAV. Different sample rates and channel counts are matched automatically. |

@@ -195,14 +195,17 @@ Das Fenster ist von oben nach unten aufgebaut:
 2. **Einstellungen**
    - **Preset:** eingebautes oder eigenes Preset wählen („Eigene“, siehe Abschnitt 5). „Laden…“ öffnet eine beliebige Preset-Datei, „Speichern…“ sichert die aktuellen Werte. „Zurücksetzen“ stellt das gewählte bzw. geladene Preset wieder her; „– angepasst“ zeigt, dass du etwas geändert hast.
    - **Beim Start:** Die App startet beim nächsten Mal mit dem gewählten Preset.
-   - Darunter die Gruppen der Einstellungen (Abschnitt 5). Jede Gruppe zeigt die wichtigen Regler; der Rest steht unter „Feineinstellungen“. Fährst du mit der Maus über einen Regler, erscheint eine kurze Erklärung.
+   - Alle Einstellungsgruppen (Abschnitt 5) stehen unter **„Verarbeitungsstufen“**, am Anfang zugeklappt, um Platz zu sparen. Es ist immer nur eine Gruppe offen: Öffnest du eine andere, klappt die erste zu. Jede Gruppe zeigt die wichtigen Regler; der Rest steht unter „Feineinstellungen“. Fährst du mit der Maus über einen Regler, erscheint eine kurze Erklärung.
 3. **Vorschau** – wird 0,4 s nach jeder Änderung automatisch berechnet:
    - **Grafik:** Sprach-Wellenform (türkis), Musik vor (hell) und nach dem Ducking (indigo), der Musik-Gain (goldene Linie) und die erkannte Sprache (goldener Hintergrund). Mit der Maus darüber siehst du Zeit und Gain.
    - **Ausschnitt:** „Sprachbereich“ (5 s vor bis 10 s nach der Sprache) oder „Gesamt“. Zoomen mit Pinch oder Strg/⌘ + Mausrad (um den Mauszeiger) oder mit + / −; seitlich verschieben durch Wischen, Umschalt + Mausrad oder die Leiste unter der Grafik.
    - **Abhören:** „▶ Abhören“ oder Leertaste startet und stoppt. Klicken oder Ziehen in der Grafik setzt die Position. Quelle: **Ergebnis** (fertiger Mix), **Ohne Ducking** (gleiche Pegel, Musik nicht geduckt) oder **Nur Musik**. Änderst du eine Einstellung, spielt die Vorschau an derselben Stelle mit dem neuen Ergebnis weiter – so hörst du den Unterschied direkt.
    - Unter der Grafik: Lautheit, True Peak, Limiter-Absenkung, Musik-Grundpegel, Zahl der Segmente und das Prüfergebnis.
+   - **Prüfhinweise:** Ein Hinweis mit orangenem **!** bedeutet, dass die Prüfung etwas gefunden hat (ein Hinweis, kein Fehler; der Export funktioniert trotzdem). **Fahre mit der Maus über den Hinweis**, dann sind die betroffenen Stellen in der Grafik mit einem orangenen Feld und einem Dreieck markiert, zum Beispiel die Sprachabschnitte, in denen die Musik zu laut ist. Das geht bei „Abstand Sprache/Musik“, „Musik vor Sprachbeginn unten“ und „Übersteuerte Samples“; liegt die Stelle außerhalb des sichtbaren Ausschnitts, auf „Gesamt“ umschalten.
+   - Solange die Vorschau neu berechnet wird, blinkt in der Grafik **WIRD AKTUALISIERT …**.
    - Bei mehreren Sprachdateien wählt „Datei“, welche in der Vorschau gezeigt wird.
 4. **Exportieren** (Leiste unten), mit „Parallele Dateien“ (1–8) und Status.
+   - In der Gruppe **Ausgabe** wählst du den Dateityp der Mischung (WAV, FLAC, MP3, M4A/AAC, Opus), die Bittiefe (WAV, FLAC) bzw. die Bitrate (MP3, M4A, Opus). M4A braucht `ffmpeg`; fehlt es, zeigt die App einen Hinweis. Die Einzelspuren bleiben WAV.
    - Jede Sprachdatei bekommt einen Ordner **daneben**: `interview.wav` → `interview-ducked-podcast/` (bei eigenem Preset mit dessen Namen).
    - Gibt es die Ordner schon, fragt ein Dialog: „Überschreiben“, „Vorhandene überspringen“ oder „Abbrechen“. Originale werden nie verändert.
 5. **Ergebnis:** eine Tabelle mit Status, Segmenten, LUFS, True Peak, Limiter und Prüfung je Datei, „Prüfberichte“ (der vollständige Bericht je Datei) und „Ordner öffnen“.
@@ -410,7 +413,7 @@ Jeder Auftrag schreibt in einen eigenen Ordner:
 Die „Schließzeit“ des Gates verlängern (z. B. 1,5–2 s) oder seine Absenkung verringern.
 
 **Die Prüfung meldet „Abstand Sprache/Musik“ nicht bestanden.**
-Die Musik ist an manchen Stellen so laut, dass selbst die höchste Absenkung nicht reicht. „Höchstens absenken“ erhöhen oder den Musik-Grundpegel senken.
+Die Musik ist an manchen Stellen so laut, dass selbst die höchste Absenkung nicht reicht. „Höchstens absenken“ erhöhen oder den Musik-Grundpegel senken. In der App zeigt das Darüberfahren mit der Maus über den orangenen Hinweis die betroffenen Stellen in der Grafik.
 
 **Kann ich MP3, AAC oder Videodateien verwenden?**
 MP3, M4A/AAC, FLAC, OGG, Opus und AIFF gehen direkt, als Eingabe und (außer Ogg Vorbis und AIFF) als Ausgabe. Videodateien nicht: Hole zuerst den Ton heraus, z. B. mit ffmpeg (siehe Video-Ablauf im README).

@@ -73,7 +73,7 @@ Es gibt eine **Programmoberfläche** (macOS, Windows, Linux) mit Vorschau zum Ab
 | **Sprach-Gate** | Senkt die Sprachspur zwischen den Sätzen ab (Standard 25 dB) gegen Wind, Atmen und Raumgeräusche, mit weicher Schließzeit von 1,2 s. |
 | **Blenden und Länge** | Einblenden am Anfang, Ausblenden, wenn die Musik abgeschnitten wird; volle Länge oder „Sprachende + Nachlauf“. |
 | **Lautheit und True Peak** | Normalisierung gemessen an den Sprachstellen (oder über den ganzen Mix), True-Peak-Limiter mit 8-fachem Oversampling, Standard −1 dBTP. |
-| **Vorschau und Abhören** | Wellenformen, Gain-Kurve und erkannte Sprache in der Oberfläche; Ergebnis, Mix ohne Ducking oder nur Musik abhören; zoomen und scrollen. |
+| **Vorschau und Abhören** | Wellenformen, Gain-Kurve und erkannte Sprache in der Oberfläche; Ergebnis, Mix ohne Ducking oder nur Musik abhören; zoomen und scrollen. Fährst du über einen Prüfhinweis, werden die betroffenen Stellen in der Wellenform markiert. |
 | **Presets** | `podcast` (Standard), `video`, `radio`, `hoerbuch` und eigene Presets (TOML), die Oberfläche und Kommandozeile gemeinsam nutzen. |
 | **Ergebnisse** | `mix.wav`, Einzelspuren auf Mix-Pegel (`speech.wav`, `music_ducked.wav`), erkannte Segmente (CSV und Audacity-Labels), Gain-Automation und Prüfbericht. |
 | **Formate** | Eingabe: WAV/RF64/BW64, MP3, M4A/AAC/ALAC, FLAC, OGG Vorbis, Opus, AIFF. Ausgabe der Mischung: WAV (16 Bit mit Dither, 24 Bit, 32 Bit Float; RF64 über 4 GB), FLAC, MP3, Opus eingebaut; AAC (M4A) braucht ein installiertes `ffmpeg`. Einzelspuren bleiben 32-Bit-Float-WAV. Unterschiedliche Abtastraten und Kanalzahlen werden automatisch angeglichen. |
