@@ -76,7 +76,7 @@ You can use it as a **desktop app** (macOS, Windows, Linux) with a preview you c
 | **Preview and listening** | Waveforms, gain curve and detected speech in the app; listen to the result, the mix without ducking, or the music alone; zoom and scroll. |
 | **Presets** | `podcast` (default), `video`, `radio`, `hoerbuch`, plus your own presets (TOML) that the app and the command line share. |
 | **Results** | `mix.wav`, stems at mix level (`speech.wav`, `music_ducked.wav`), detected segments (CSV and Audacity labels), gain automation, and a check report. |
-| **Formats** | WAV, RF64 and BW64 input. Output 16-bit (with dither), 24-bit or 32-bit float; RF64 above 4 GB. Different sample rates and channel counts are matched automatically. |
+| **Formats** | Input: WAV/RF64/BW64, MP3, M4A/AAC/ALAC, FLAC, OGG Vorbis, Opus, AIFF. Output of the mix: WAV (16-bit with dither, 24-bit, 32-bit float; RF64 above 4 GB), FLAC, MP3, Opus built in; AAC (M4A) needs an installed `ffmpeg`. Stems stay 32-bit float WAV. Different sample rates and channel counts are matched automatically. |
 | **No dependencies** | One file per program. No VC++ runtime on Windows, a fully static command line on Linux, only system frameworks on macOS. |
 
 **Processing chain:** speech analysis (Silero VAD, 16 kHz analysis copy) → align voice and music (rate, channels, offset, length) → music bed → speech gate → ducking automation → render → mix → loudness normalization → true-peak limiter → check.
@@ -162,7 +162,7 @@ The command-line tool's messages are in German. All options are explained in the
 
 ### Video workflow with ffmpeg
 
-TIU Audio Ducker reads and writes WAV. For a video, take the voice out first and put the mix back afterwards:
+TIU Audio Ducker reads audio files, not video files. For a video, take the voice out first and put the mix back afterwards:
 
 ```bash
 # 1. Extract the voice as 24-bit WAV

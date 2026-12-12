@@ -2,7 +2,7 @@
 
 mod args;
 
-use tiu_audio_ducker_cli::job::{Job, Res, read_wav, run_job, write_text};
+use tiu_audio_ducker_cli::job::{Job, OutputKind, Res, find_mix, read_audio, run_job, write_text};
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -22,13 +22,17 @@ const HELP: &str = "\
 tiu-audio-ducker – Musik unter Sprache ducken (TIU Audio Ducker)
 
 AUFRUF
-  tiu-audio-ducker process <sprache.wav> <musik.wav> -o <ordner> [optionen]
-  tiu-audio-ducker analyze <sprache.wav> [-o <ordner>] [vad-optionen]
-  tiu-audio-ducker batch --music <musik.wav> -o <ordner> <sprache1.wav> … [optionen]
+  tiu-audio-ducker process <sprache> <musik> -o <ordner> [optionen]
+  tiu-audio-ducker analyze <sprache> [-o <ordner>] [vad-optionen]
+  tiu-audio-ducker batch --music <musik> -o <ordner> <sprache1.wav> … [optionen]
   tiu-audio-ducker batch --list <liste.csv> -o <ordner> [optionen]
   tiu-audio-ducker check <ergebnisordner> [--target LUFS|aus] [--gap LU|aus] [--ceiling DBTP]
   tiu-audio-ducker presets
   tiu-audio-ducker --help | --version
+
+EINGABE
+  Sprache und Musik: WAV/RF64/BW64, MP3, M4A/AAC/ALAC, FLAC, OGG Vorbis, Opus, AIFF
+  (erkannt am Inhalt, nicht an der Endung).
 
 PROCESS – Optionen (überschreiben das Preset)
   --preset NAME        podcast (Standard) | video | radio | hoerbuch   → tiu-audio-ducker presets
@@ -46,7 +50,10 @@ PROCESS – Optionen (überschreiben das Preset)
   --fade-out SEK       Musik am Ende ausblenden, wenn sie dort abgeschnitten wird (Standard 2)
   --target LUFS        Lautheitsziel des Mixes, z. B. -16 | aus
   --norm ART           sprache (an den Sprachstellen messen) | mix
-  --format F           24 (Standard) | 16 (mit Dither) | f32
+  --format F           Bittiefe von WAV/FLAC: 24 (Standard) | 16 (mit Dither) | f32 (nur WAV)
+  --to TYP             Dateiformat der Mischung: wav (Standard) | flac | mp3 | m4a | opus
+                       (m4a/AAC braucht ein installiertes ffmpeg; Stems bleiben WAV)
+  --bitrate KBPS       für mp3 (64–320), m4a und opus (Standard 192/192/128)
   --debug              zusätzlich analysis.csv (VAD, Gain-Verläufe im 10-ms-Raster)
 
 VAD-Optionen (process und analyze)
@@ -65,7 +72,7 @@ CHECK
   Musik vor Sprachbeginn abgesenkt, Pegel in Sprechpausen. Exit-Code 2 = nicht bestanden.
 
 AUSGABE (process)
-  mix.wav, speech.wav + music_ducked.wav (Stems auf Mix-Pegel, 32 Bit Float),
+  mix.<wav|flac|mp3|m4a|opus>, speech.wav + music_ducked.wav (Stems auf Mix-Pegel, 32 Bit Float),
   segments.csv, segments_audacity.txt, automation.csv, speech_gate.csv, levels.csv,
   report.txt (mit Prüfbericht)
 AUSGABE (analyze)
@@ -75,7 +82,9 @@ Zahlen dürfen ein Dezimalkomma haben. Zeiten in Sekunden.
 ";
 
 const VAD_OPTS: [&str; 3] = ["vad-threshold", "vad-release", "min-speech"];
-const PROCESS_OPTS: [&str; 17] = [
+const PROCESS_OPTS: [&str; 19] = [
+    "to",
+    "bitrate",
     "preset-file",
     "fade-in",
     "fade-out",
@@ -255,6 +264,17 @@ fn write_options(p: &args::Parsed) -> Res<WriteOptions> {
     })
 }
 
+fn output_kind(p: &args::Parsed) -> Res<OutputKind> {
+    let kbps = p
+        .get("bitrate")
+        .map(|b| {
+            b.parse::<u32>()
+                .map_err(|_| format!("--bitrate {b:?} – ganze Zahl in kbit/s"))
+        })
+        .transpose()?;
+    OutputKind::parse(p.get("to").unwrap_or("wav"), kbps)
+}
+
 fn out_dir(p: &args::Parsed, required: bool) -> Res<Option<PathBuf>> {
     match p.get("out") {
         Some(o) => {
@@ -271,12 +291,11 @@ fn process(a: &[String]) -> Res<()> {
     let opts: Vec<&str> = PROCESS_OPTS.iter().chain(&VAD_OPTS).copied().collect();
     let p = args::parse(a, &opts, &["debug"])?;
     let [speech_path, music_path] = p.positional.as_slice() else {
-        return Err(
-            "erwartet: tiu-audio-ducker process <sprache.wav> <musik.wav> -o <ordner>".into(),
-        );
+        return Err("erwartet: tiu-audio-ducker process <sprache> <musik> -o <ordner>".into());
     };
     let s = settings(&p)?;
     let wopt = write_options(&p)?;
+    let kind = output_kind(&p)?;
     let job = Job {
         speech: speech_path.into(),
         music: music_path.into(),
@@ -287,7 +306,7 @@ fn process(a: &[String]) -> Res<()> {
         },
         out: out_dir(&p, true)?.unwrap_or_default(),
     };
-    let rep = run_job(&job, &s, wopt, p.flag("debug"))?.text;
+    let rep = run_job(&job, &s, wopt, kind, p.flag("debug"))?.text;
     print!("{rep}");
     println!("Ausgabe: {}", job.out.display());
     Ok(())
@@ -346,6 +365,7 @@ fn batch(a: &[String]) -> Res<()> {
     let p = args::parse(a, &opts, &["debug"])?;
     let s = settings(&p)?;
     let wopt = write_options(&p)?;
+    let kind = output_kind(&p)?;
     let out = out_dir(&p, true)?.unwrap_or_default();
 
     let mut raw: Vec<ListEntry> = Vec::new();
@@ -408,7 +428,7 @@ fn batch(a: &[String]) -> Res<()> {
                 loop {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     let Some(job) = jobs.get(i) else { break };
-                    let r = run_job(job, &s, wopt, debug).map(|r| r.qa.passed());
+                    let r = run_job(job, &s, wopt, kind, debug).map(|r| r.qa.passed());
                     match &r {
                         Ok(ok) => println!(
                             "{} {}",
@@ -490,10 +510,16 @@ fn check(a: &[String]) -> Res<bool> {
         return Err("erwartet: tiu-audio-ducker check <ergebnisordner>".into());
     };
     let dir = Path::new(dir);
-    let mix = read_wav(dir.join("mix.wav"))?;
+    let mix_path = find_mix(dir).ok_or_else(|| {
+        format!(
+            "{}: keine mix.wav/flac/mp3/m4a/opus gefunden",
+            dir.display()
+        )
+    })?;
+    let mix = read_audio(mix_path)?;
     let opt_wav = |n: &str| {
         let f = dir.join(n);
-        f.exists().then(|| read_wav(&f)).transpose()
+        f.exists().then(|| read_audio(&f)).transpose()
     };
     let speech = opt_wav("speech.wav")?;
     let music = opt_wav("music_ducked.wav")?;
@@ -535,10 +561,10 @@ fn analyze(a: &[String]) -> Res<()> {
         &[],
     )?;
     let [speech_path] = p.positional.as_slice() else {
-        return Err("erwartet: tiu-audio-ducker analyze <sprache.wav> [-o <ordner>]".into());
+        return Err("erwartet: tiu-audio-ducker analyze <sprache> [-o <ordner>]".into());
     };
     let v = vad_params(&p, VadParams::default())?;
-    let speech = read_wav(speech_path)?;
+    let speech = read_audio(speech_path)?;
     let d = detect(&speech, &v).map_err(|e| e.to_string())?;
     println!(
         "{speech_path}: {:.1} s, {} Segmente, {:.0} % Sprache, {} leise verworfen",

@@ -22,6 +22,26 @@ out=THIRD_PARTY_LICENSES.txt
   echo
   cat licenses/leveled-audio-LICENSE-MIT.txt
   echo
+  echo "AUDIOFORMATE (aus TIU Audio Leveler, ab Version 0.3.0)"
+  echo "====================================================="
+  echo "Symphonia (MP3/AAC/ALAC/FLAC/Vorbis/AIFF lesen) – MPL-2.0, unverändert genutzt."
+  echo "Quelle: https://github.com/pdeljanov/Symphonia"
+  echo
+  cat licenses/MPL-2.0.txt
+  echo
+  echo "LAME (MP3 schreiben, über mp3lame-encoder/-sys) – LGPL. Der Quelltext ist öffentlich:"
+  echo "https://lame.sourceforge.io/ · https://github.com/DoumanAsh/mp3lame-encoder"
+  echo "Das Programm ist statisch gelinkt; wer LAME austauschen will, kann das Programm"
+  echo "aus dem offenen Quelltext dieses Projekts neu bauen."
+  echo
+  cat licenses/LGPL-LAME-COPYING.txt
+  echo
+  cat licenses/mp3lame-rust-LICENSE.txt
+  echo
+  echo "libopus (Opus lesen und schreiben, als Rust-Übersetzung unsafe-libopus) – BSD-3-Clause:"
+  echo
+  cat licenses/BSD-libopus-LICENSE.txt
+  echo
   echo "SCHRIFTEN DER OBERFLÄCHE (nur tiu-audio-ducker-gui, eingebettet über egui)"
   echo "======================================================================"
   echo "Hack, Noto Emoji – SIL Open Font License 1.1:"

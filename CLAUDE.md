@@ -10,6 +10,10 @@ Gesamtplan und Phasen: `PLAN.md` (verbindlich; Abweichungen dort nachtragen).
 - Sprach-Trigger = **Silero VAD v5, eigene Implementierung** (`analysis::silero`) + merkmalsbasierte Plausibilität.
 - **Möglichst wenig fremder Code.** Kern-Abhängigkeiten: nur `rubato` (Resampling) und `thiserror`.
   Neue Abhängigkeiten nur nach Rückfrage; WAV und Silero sind bewusst selbst geschrieben.
+- **Ausnahme Dateiformate (Version 0.3.0, beschlossen 2026-12-12):** `tiu-audio-ducker-codec` übernimmt die Formate aus
+  TIU Audio Leveler: lesen MP3/M4A/AAC/ALAC/FLAC/Ogg Vorbis/Opus/AIFF (`symphonia`, MPL-2.0), schreiben FLAC (eigen),
+  MP3 (`mp3lame-encoder`, LAME/LGPL, C-Code), Opus (`tiu-audio-ducker-opus` = `unsafe-libopus`), AAC über installiertes `ffmpeg`.
+  Der Kern (`tiu-audio-ducker-core`) bleibt davon frei; `deny.toml` erlaubt dafür MPL-2.0 und LGPL-3.0.
 
 ## Struktur
 - `crates/tiu-audio-ducker-core` – gesamte DSP-Logik, keine CLI-/GUI-Abhängigkeiten.
@@ -20,6 +24,7 @@ Gesamtplan und Phasen: `PLAN.md` (verbindlich; Abweichungen dort nachtragen).
   `automation::target` (Lautheitsziel: Tiefe je Segment aus LU-Abstand), `analysis::loudness` (eigene BS.1770-Messung: Integrated, Momentary, Short-Term, bereichs-/sprachgegatet, True Peak),
   `dsp` (True-Peak-Limiter + Oversampler aus TIU Audio Leveler), `finish` (Normalisierung + Limiter),
   `pipeline` (Gesamtablauf, Presets, Blenden), `preset` (eigene Presets als TOML-Teilmenge, eigener Leser), `qa` (Prüfkriterien für `tiu-audio-ducker check` und Bericht).
+- `crates/tiu-audio-ducker-codec` – weitere Audioformate (Herkunft: TIU Audio Leveler): `read` (alle Eingabeformate → `AudioBuf`), `encode` (FLAC/MP3/Opus/AAC). `tiu-audio-ducker-opus`: unsichere Hülle um libopus (einzige Crate mit `unsafe`).
 - `crates/tiu-audio-ducker-cli` – Binary `tiu-audio-ducker` (eigener Argument-Parser `args.rs`, bewusst ohne clap).
 - `tiu-audio-ducker-core::pipeline` – gesamter Ablauf (`Settings`, `Preset`, `run`), gemeinsame Basis für CLI und GUI.
 - `crates/tiu-audio-ducker-gui` – Oberfläche (Phase 4, eframe/egui 0.37 + rfd 0.18 wie TIU Audio Leveler): `app` (Ansicht),

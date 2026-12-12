@@ -40,7 +40,7 @@
     "applicationCategory": "MultimediaApplication",
     "applicationSubCategory": "Audiobearbeitung",
     "operatingSystem": "macOS, Windows, Linux",
-    "softwareVersion": "0.2.0",
+    "softwareVersion": "0.3.0",
     "license": "https://github.com/Marduk4all/tiu-audio-ducker#license",
     "isAccessibleForFree": true,
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
@@ -74,7 +74,7 @@
       { "@type": "Question", "name": "Lösen Wind oder Klicks das Ducking aus?",
         "acceptedAnswer": { "@type": "Answer", "text": "Nein. TIU Audio Ducker erkennt Sprache mit einer neuronalen Spracherkennung (Silero VAD), statt nur auf den Pegel zu reagieren. Wind, Griffgeräusche, Klicks und Atmen sind keine Sprache und lassen die Musik deshalb nicht springen." } },
       { "@type": "Question", "name": "Welche Dateiformate werden unterstützt?",
-        "acceptedAnswer": { "@type": "Answer", "text": "WAV, RF64 und BW64 als Ein- und Ausgabe (16 Bit, 24 Bit, 32 Bit Float). Andere Formate wie MP3 oder Videodateien lassen sich vorher mit ffmpeg umwandeln." } },
+        "acceptedAnswer": { "@type": "Answer", "text": "Eingabe: WAV/RF64/BW64, MP3, M4A/AAC/ALAC, FLAC, OGG Vorbis, Opus und AIFF. Ausgabe: WAV, FLAC, MP3 und Opus eingebaut, AAC (M4A) mit installiertem ffmpeg." } },
       { "@type": "Question", "name": "Ist TIU Audio Ducker kostenlos?",
         "acceptedAnswer": { "@type": "Answer", "text": "Ja. Es ist Open Source (MIT oder Apache-2.0), läuft offline auf deinem eigenen Computer und braucht kein Konto." } },
       { "@type": "Question", "name": "macOS lässt die App nicht öffnen. Wie gebe ich sie frei?",
@@ -187,7 +187,7 @@ tiu-audio-ducker batch --music bett.wav -o fertig/ lektion*.wav          # viele
     <details><summary>Was ist Ducking?</summary><p>Ducking heißt: Ein Signal, meist Hintergrundmusik, wird leiser, solange ein anderes, meist eine Stimme, zu hören ist, und kommt in den Pausen wieder hoch. So bleibt die Sprache verständlich, ohne dass die Musik verschwindet.</p></details>
 <details><summary>Lösen Wind oder Klicks das Ducking aus?</summary><p>Nein. TIU Audio Ducker erkennt Sprache mit einer neuronalen Spracherkennung (Silero VAD), statt nur auf den Pegel zu reagieren. Wind, Griffgeräusche, Klicks und Atmen sind keine Sprache und lassen die Musik deshalb nicht springen. Bei Bedarf lässt sich die Erkennung strenger einstellen oder die Segmente in Audacity korrigieren.</p></details>
 <details><summary>Wie laut ist die Musik unter der Stimme?</summary><p>Standardmäßig liegt die Stimme 20 LU über der Musik darunter, je Satz berechnet, und die Musik zwischen den Sätzen 6 LU unter der Stimme. Beides ist einstellbar, und die Presets decken typische Fälle ab.</p></details>
-<details><summary>Welche Dateiformate werden unterstützt?</summary><p>WAV, RF64 und BW64 als Ein- und Ausgabe (16 Bit, 24 Bit, 32 Bit Float). Andere Formate wie MP3 oder Videodateien lassen sich vorher mit ffmpeg umwandeln; die Anleitung zeigt, wie.</p></details>
+<details><summary>Welche Dateiformate werden unterstützt?</summary><p>Eingabe: WAV/RF64/BW64, MP3, M4A/AAC/ALAC, FLAC, OGG Vorbis, Opus und AIFF. Ausgabe: WAV (16 Bit, 24 Bit, 32 Bit Float), FLAC, MP3 und Opus eingebaut, AAC (M4A) mit installiertem ffmpeg. Bei Videodateien vorher den Ton mit ffmpeg herausholen; die Anleitung zeigt, wie.</p></details>
 <details><summary>Verlassen meine Aufnahmen den Computer?</summary><p>Nein. Alles läuft offline. Kein Konto, kein Upload, keine Telemetrie.</p></details>
 <details><summary>Ist TIU Audio Ducker kostenlos?</summary><p>Ja. Es ist Open Source unter MIT oder Apache-2.0, privat und kommerziell nutzbar.</p></details>
 <details id="macos"><summary>macOS lässt die App nicht öffnen. Wie gebe ich sie frei?</summary>

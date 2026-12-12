@@ -45,6 +45,9 @@ pub struct QaItem {
     pub name: &'static str,
     pub pass: Option<bool>,
     pub detail: String,
+    /// Betroffene Zeitbereiche (Sekunden, Anfang/Ende) zum Markieren in der Vorschau;
+    /// leer, wenn der Prüfpunkt keinen bestimmten Ort hat.
+    pub spans: Vec<(f64, f64)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -110,11 +113,13 @@ pub fn check(
                 lim.target_tolerance,
                 f(whole)
             ),
+            spans: Vec::new(),
         },
         _ => QaItem {
             name: "Lautheit",
             pass: None,
             detail: format!("Sprachstellen {}, ganzer Mix {}", f(on_speech), f(whole)),
+            spans: Vec::new(),
         },
     });
 
@@ -124,6 +129,7 @@ pub fn check(
         name: "True Peak",
         pass: Some(tp <= lim.ceiling_dbtp + 0.1),
         detail: format!("{tp:.2} dBTP (Ceiling {:.1})", lim.ceiling_dbtp),
+        spans: Vec::new(),
     });
     let over = mix
         .channels
@@ -131,10 +137,32 @@ pub fn check(
         .flatten()
         .filter(|v| v.abs() >= 1.0)
         .count();
+    // Orte der übersteuerten Samples: nahe beieinander liegende zu einem Bereich zusammenfassen
+    // (höchstens 200 Bereiche, damit die Anzeige übersichtlich bleibt).
+    let mut spans: Vec<(f64, f64)> = Vec::new();
+    if over > 0 {
+        let sr = mix.sr as f64;
+        let merge = 0.05;
+        for i in 0..mix.frames() {
+            if mix.channels.iter().any(|c| c[i].abs() >= 1.0) {
+                let t = i as f64 / sr;
+                if let Some(last) = spans.last_mut()
+                    && t - last.1 <= merge
+                {
+                    last.1 = t;
+                } else if spans.len() < 200 {
+                    spans.push((t, t));
+                } else {
+                    break;
+                }
+            }
+        }
+    }
     items.push(QaItem {
         name: "Übersteuerte Samples",
         pass: Some(over == 0),
         detail: over.to_string(),
+        spans,
     });
 
     // Abstand Sprache/Musik je Segment
@@ -151,7 +179,7 @@ pub fn check(
         } else {
             String::new()
         };
-        let mut gaps: Vec<(f64, f64)> = segs
+        let mut gaps: Vec<(f64, f64, f64)> = segs
             .iter()
             .filter(|s| s.duration() >= MIN_GAP_SEGMENT)
             .filter_map(|s| {
@@ -161,7 +189,7 @@ pub fn check(
                 let x = speech_lufs(&ls, seg)?;
                 // Stille Musik zählt als beliebig großer Abstand
                 let y = speech_lufs(&lmu, seg).unwrap_or(-120.0);
-                Some((s.start, x - y))
+                Some((s.start, x - y, s.end))
             })
             .collect();
         if gaps.is_empty() {
@@ -169,14 +197,21 @@ pub fn check(
                 name: "Abstand Sprache/Musik",
                 pass: None,
                 detail: format!("keine Segmente ab {MIN_GAP_SEGMENT} s{note}"),
+                spans: Vec::new(),
             });
         } else {
             gaps.sort_by(|a, b| a.1.total_cmp(&b.1));
-            let (worst_t, worst) = gaps[0];
+            let (worst_t, worst, worst_end) = gaps[0];
             let median = gaps[gaps.len() / 2].1;
+            let mut spans = Vec::new();
             let (pass, extra) = match lim.gap_lu {
                 Some(g) => {
                     let bad = gaps.iter().filter(|x| x.1 < g - lim.gap_tolerance).count();
+                    spans = gaps
+                        .iter()
+                        .filter(|x| x.1 < g - lim.gap_tolerance)
+                        .map(|x| (x.0, x.2))
+                        .collect();
                     (
                         Some(bad == 0),
                         format!(
@@ -186,21 +221,26 @@ pub fn check(
                         ),
                     )
                 }
-                None => (None, String::new()),
+                None => {
+                    spans.push((worst_t, worst_end));
+                    (None, String::new())
+                }
             };
+            spans.sort_by(|a, b| a.0.total_cmp(&b.0));
             items.push(QaItem {
                 name: "Abstand Sprache/Musik",
                 pass,
                 detail: format!(
                     "min. {worst:.1} LU (bei {worst_t:.1} s), Median {median:.1} LU{extra}{note}"
                 ),
+                spans,
             });
         }
     }
 
     // Musik bei Sprachbeginn schon unten
     if let Some(a) = music_gain {
-        let late: Vec<f64> = segs
+        let late_segs: Vec<&Segment> = segs
             .iter()
             .filter(|s| {
                 let at_start = a.gain_db_at(s.start);
@@ -209,8 +249,8 @@ pub fn check(
                     .fold(f32::INFINITY, f32::min);
                 at_start > deepest + 0.5
             })
-            .map(|s| s.start)
             .collect();
+        let late: Vec<f64> = late_segs.iter().map(|s| s.start).collect();
         items.push(QaItem {
             name: "Musik vor Sprachbeginn unten",
             pass: Some(late.is_empty()),
@@ -219,6 +259,7 @@ pub fn check(
             } else {
                 format!("zu spät bei {late:.1?} s")
             },
+            spans: late_segs.iter().map(|s| (s.start, s.end)).collect(),
         });
     }
 
@@ -258,6 +299,7 @@ pub fn check(
                     db(po, no),
                     db(pi, ni) - db(po, no)
                 ),
+                spans: Vec::new(),
             });
         }
     }
@@ -352,14 +394,29 @@ mod tests {
         assert!(fail.contains(&"True Peak"));
         assert!(fail.contains(&"Abstand Sprache/Musik"));
         assert!(!q.passed());
+        // Betroffene Orte: Abstand an beiden Segmenten, Übersteuerung irgendwo im Mix
+        let spans = |name: &str| {
+            q.items
+                .iter()
+                .find(|i| i.name == name)
+                .unwrap()
+                .spans
+                .clone()
+        };
+        assert_eq!(spans("Abstand Sprache/Musik"), [(3.0, 6.0), (8.0, 11.0)]);
+        let clip = spans("Übersteuerte Samples");
+        assert!(!clip.is_empty() && clip.iter().all(|(a, b)| a <= b && *b <= loud.duration()));
+        assert!(spans("True Peak").is_empty());
         // Automation, die erst nach Sprachbeginn absenkt
         let mut late = GainAutomation::unity(r.mix.duration());
         late.gain_db[3500..6000].fill(-12.0);
         let q = check(&r.mix, None, None, Some(&late), &r.segments, &lim);
-        assert!(
-            q.items
-                .iter()
-                .any(|i| i.name == "Musik vor Sprachbeginn unten" && i.pass == Some(false))
-        );
+        let item = q
+            .items
+            .iter()
+            .find(|i| i.name == "Musik vor Sprachbeginn unten")
+            .unwrap();
+        assert_eq!(item.pass, Some(false));
+        assert!(!item.spans.is_empty());
     }
 }

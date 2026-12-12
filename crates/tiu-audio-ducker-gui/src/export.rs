@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use tiu_audio_ducker_cli::job::{Job, JobResult, run_job};
+use tiu_audio_ducker_cli::job::{Job, JobResult, OutputKind, run_job};
 use tiu_audio_ducker_core::pipeline::Settings;
 use tiu_audio_ducker_core::wav::WriteOptions;
 
@@ -91,6 +91,8 @@ pub struct Request {
     pub settings: Settings,
     pub label: String,
     pub write: WriteOptions,
+    /// Dateiformat der Mischung.
+    pub kind: OutputKind,
     pub jobs: usize,
     pub existing: Existing,
     /// Wird nach jeder fertigen Datei aufgerufen (z. B. Neuzeichnen anstoßen).
@@ -158,7 +160,7 @@ pub fn run(
                             segments: None,
                             out: out.clone(),
                         };
-                        let r = run_job(&job, &req.settings, req.write, false);
+                        let r = run_job(&job, &req.settings, req.write, req.kind, false);
                         if let Ok(mut a) = active.lock() {
                             a.retain(|n| n != &name);
                         }
@@ -226,6 +228,7 @@ mod tests {
             settings: Settings::default(),
             label: "podcast".into(),
             write: WriteOptions::default(),
+            kind: OutputKind::default(),
             jobs: 2,
             existing: Existing::Overwrite,
             notify: None,

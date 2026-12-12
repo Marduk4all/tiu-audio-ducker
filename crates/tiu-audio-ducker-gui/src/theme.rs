@@ -10,6 +10,8 @@ pub const ACCENT: Color32 = Color32::from_rgb(0x4C, 0x3B, 0xCF);
 pub const TEAL: Color32 = Color32::from_rgb(0x0E, 0x8F, 0x84);
 pub const GOLD: Color32 = Color32::from_rgb(0xE8, 0xA3, 0x1A);
 pub const OK: Color32 = Color32::from_rgb(0x1B, 0x8A, 0x4B);
+/// Orange für Prüfhinweise (Warnung, kein Programmfehler); kräftiger als GOLD.
+pub const WARN: Color32 = Color32::from_rgb(0xE8, 0x6A, 0x0C);
 pub const ERROR: Color32 = Color32::from_rgb(0xC6, 0x28, 0x28);
 /// Hintergrund der Export-Leiste.
 pub const BAR: Color32 = Color32::from_rgb(0xEC, 0xEA, 0xFB);

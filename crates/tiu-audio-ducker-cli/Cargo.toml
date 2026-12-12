@@ -22,3 +22,7 @@ path = "src/main.rs"
 [dependencies]
 # Bewusst ohne clap: eigener kleiner Argument-Parser (args.rs), keine weiteren Crates.
 tiu-audio-ducker-core.workspace = true
+tiu-audio-ducker-codec = { path = "../tiu-audio-ducker-codec" }
+
+[dev-dependencies]
+tiu-audio-ducker-core = { workspace = true, features = ["testsignals"] }

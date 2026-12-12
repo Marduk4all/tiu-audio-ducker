@@ -550,3 +550,16 @@ Wunsch: gleiche Ansätze und gleiches Aussehen wie Leveled Audio („aus einer H
 - Die alte Pages-Adresse wird von GitHub nicht weitergeleitet (Repo-Links schon).
 - CI und Release bauen macOS auf `macos-15-intel`, weil GitHub keine ARM-Runner zuteilte (wie Compressed PDF).
   arm64 wird dort nur mitgebaut, nicht ausgeführt; lokal auf Apple Silicon mit `cargo test --workspace` prüfen.
+
+## 28. Dateiformate aus TIU Audio Leveler (Version 0.3.0, 2026-12-12)
+- Eingabe: MP3, M4A/AAC/ALAC, FLAC, OGG Vorbis, Opus, AIFF zusätzlich zu WAV/RF64/BW64 (Erkennung am Inhalt).
+  Ausgabe der Mischung: WAV, FLAC, MP3, Opus eingebaut; AAC (M4A) über installiertes `ffmpeg`. Stems bleiben 32-Bit-Float-WAV.
+- Neue Crates `tiu-audio-ducker-codec` und `tiu-audio-ducker-opus` (Code aus TIU Audio Leveler 0.7.0, mit Herkunftsvermerk,
+  angepasst auf `AudioBuf` im Speicher statt temporärer WAV-Dateien). Lesen: `symphonia`; schreiben: eigener FLAC-Schreiber,
+  `mp3lame-encoder` (LAME), `unsafe-libopus`. Nicht übernommen: Metadaten (`lofty`), Broadcast-Chunks, Resampler-Abgleich.
+- **Bewusste Abweichung von den Grundsätzen:** neue Abhängigkeiten, C-Code (LAME) und Copyleft-Lizenzen (MPL-2.0, LGPL-3.0).
+  Auf Rückfrage freigegeben. `deny.toml`, `about.toml`, `scripts/licenses.sh` und `licenses/` erweitert. Der Kern bleibt unberührt.
+- CLI: `--to wav|flac|mp3|m4a|opus`, `--bitrate`; `check` findet `mix.<Typ>`; Eingabehinweise (Encoder-Vorlauf) im Bericht.
+  GUI: Dateityp und Bitrate in „Ausgabe“, Dialoge/Ziehen mit allen Endungen. Presets speichern den Dateityp nicht.
+- Offen: CI auf allen Zielen (musl, Windows ARM64, macOS Universal) mit LAME-C-Code ungeprüft; `cargo deny check advisories`
+  meldet serde_json (RUSTSEC-2026-0649/-0650/-0659), bereits vor dieser Änderung.

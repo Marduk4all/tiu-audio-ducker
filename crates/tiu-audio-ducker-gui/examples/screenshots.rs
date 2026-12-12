@@ -74,11 +74,20 @@ fn main() {
         } else {
             "Sprach-Gate"
         };
+        let stages = if lang == Lang::En {
+            "Processing stages"
+        } else {
+            "Verarbeitungsstufen"
+        };
+        h.get_by_label(stages).click();
+        steps(&mut h, 4);
         h.get_by_label(group).click();
         steps(&mut h, 8);
         save(&mut h, &out.join(format!("gui-preview-{tag}.png")));
 
         h.get_by_label(group).click();
+        steps(&mut h, 4);
+        h.get_by_label(stages).click();
         steps(&mut h, 4);
         // hineingezoomt (zweimal „+“)
         for _ in 0..2 {
